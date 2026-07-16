@@ -488,7 +488,9 @@ def download(self, song, profile, root, on_progress, cancel):
 
 `_run` usa `YoutubeDL.download([song.url])`; falha, cancelamento ou ausência de `.mp3` não chama `History.record` e não deixa arquivo final.
 
-- [ ] 5.4 Criar teste local de FFmpeg e tags sem rede
+- [ ] 5.4 Instalar FFmpeg e criar teste local de bitrate, tags e capa sem rede
+
+Se `command -v ffmpeg` não encontrar o executável, executar `brew install ffmpeg`; esta instalação no Mac foi autorizada pelo usuário em 16 de julho de 2026.
 
 Gerar `tests/fixtures/tone.wav` com um segundo de tom e usar FFmpeg local para converter, depois verificar com Mutagen:
 
@@ -505,7 +507,7 @@ Abrir o mesmo arquivo com `ID3(local_mp3)` e afirmar que existe ao menos um fram
 
 Run: `.venv/bin/python -m pytest tests/integration/test_media_local.py -v`
 
-Expected before `brew install ffmpeg`: SKIP com razão `FFmpeg não instalado`; depois da instalação: PASS.
+Expected: PASS após a instalação autorizada do FFmpeg.
 
 - [ ] 5.5 Rodar testes de mídia e commitar
 

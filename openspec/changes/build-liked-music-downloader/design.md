@@ -66,7 +66,7 @@ O botão da página acionará o seletor nativo do macOS pelo backend. O navegado
 
 ### Histórico por destino
 
-Cada pasta terá um diretório oculto `.ytmusic-downloader` com um arquivo de histórico baseado no ID estável do item. Apenas conclusões bem-sucedidas serão registradas. A sincronização calculará a diferença entre os IDs curtidos atuais e os IDs concluídos, sem inferir exclusões e sem remover MP3s.
+Cada pasta terá um diretório oculto `.localdeck` com um arquivo de histórico baseado no ID estável do item. Apenas conclusões bem-sucedidas serão registradas. A sincronização calculará a diferença entre os IDs curtidos atuais e os IDs concluídos, sem inferir exclusões e sem remover MP3s.
 
 ### Nomes e colisões
 
