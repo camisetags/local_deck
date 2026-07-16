@@ -1,0 +1,1 @@
+"""LocalDeck application package."""

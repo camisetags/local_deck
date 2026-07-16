@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "localdeck"
+version = "0.1.0"
+requires-python = ">=3.11,<3.15"
+dependencies = [
+  "fastapi==0.139.0",
+  "uvicorn==0.51.0",
+  "yt-dlp[default]==2026.7.4",
+  "mutagen==1.48.1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "httpx==0.28.1",
+  "playwright==1.61.0",
+  "pytest==9.1.1",
+  "pytest-asyncio==1.4.0",
+  "ruff==0.15.20",
+]
+
+[project.scripts]
+localdeck = "localdeck.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+localdeck = ["static/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["real: requires the real Chrome session and network"]
+addopts = "-m 'not real'"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
