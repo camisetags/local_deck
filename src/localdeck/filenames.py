@@ -1,3 +1,4 @@
+import os
 import unicodedata
 from pathlib import Path
 
@@ -13,7 +14,7 @@ def sanitize(value: str) -> str:
 def safe_mp3_path(root: Path, song: Song) -> Path:
     stem = sanitize(f"{song.artist} - {song.title}")
     preferred = root / f"{stem}.mp3"
-    if not preferred.exists():
+    if not os.path.lexists(preferred):
         return preferred
     return _available_path(root, stem, _short_id(song.id))
 
@@ -35,7 +36,7 @@ def _short_id(song_id: str) -> str:
 def _available_path(root: Path, stem: str, suffix: str) -> Path:
     candidate = root / f"{stem} [{suffix}].mp3"
     index = 2
-    while candidate.exists():
+    while os.path.lexists(candidate):
         candidate = root / f"{stem} [{suffix}-{index}].mp3"
         index += 1
     return candidate

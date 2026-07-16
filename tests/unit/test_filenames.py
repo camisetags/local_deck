@@ -23,6 +23,14 @@ def test_existing_suffixed_name_is_not_overwritten(tmp_path):
     assert result.name == "Artista - Título [abcdef12-2].mp3"
 
 
+def test_broken_symlinks_are_treated_as_collisions(tmp_path):
+    preferred = tmp_path / "Artista - Título.mp3"
+    suffixed = tmp_path / "Artista - Título [abcdef12].mp3"
+    preferred.symlink_to(tmp_path / "outside-preferred")
+    suffixed.symlink_to(tmp_path / "outside-suffixed")
+    assert safe_mp3_path(tmp_path, SONG).name == "Artista - Título [abcdef12-2].mp3"
+
+
 def test_sanitize_removes_separators_controls_and_normalizes_spaces():
     assert sanitize("  Ar/tista:\x00\n  Título\t ") == "Artista Título"
 
