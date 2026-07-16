@@ -28,6 +28,8 @@ Existe risco de mudanças frequentes no acesso ao YouTube. A integração deve f
 
 Será usado Python com FastAPI e Uvicorn, escutando exclusivamente em `127.0.0.1`. Essa combinação separa rotas, serviços e modelos, oferece testes HTTP diretos e permite transmitir eventos de progresso. Flask foi considerado, mas exigiria mais infraestrutura própria para validação e eventos; uma aplicação desktop foi descartada por aumentar instalação e empacotamento sem benefício para uso individual.
 
+O runtime será isolado em `.venv`, criado com o módulo padrão `venv` do Python 3.11 já instalado neste Mac. Instalação, testes e inicialização usarão executáveis dentro de `.venv`; nenhuma dependência será adicionada ao Python global.
+
 ### Interface web sem framework de frontend
 
 A interface usará HTML, CSS e JavaScript modular, servidos pelo próprio backend. Ela terá estados explícitos para pré-requisitos, pasta, biblioteca, seleção, confirmação incremental, processamento e resumo. React ou outro build frontend foi descartado porque a página tem um único fluxo e não precisa de uma cadeia Node separada.
