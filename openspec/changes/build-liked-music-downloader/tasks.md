@@ -70,7 +70,7 @@ tests/real/*                          smoke test manual e opt-in
 - Produces: `Song`, `ChromeProfile`, `PrerequisiteStatus`, `JobItemState`, `ProgressEvent`.
 - Produces: `check_prerequisites(which: Callable[[str], str | None]) -> PrerequisiteStatus`.
 
-- [ ] 1.1 Criar o ambiente virtual e confirmar o isolamento
+- [x] 1.1 Criar o ambiente virtual e confirmar o isolamento
 
 Run:
 
@@ -81,7 +81,7 @@ python3 -m venv .venv
 
 Expected: imprime `True`; `which python3` continua apontando para o Python do sistema fora do shell ativado.
 
-- [ ] 1.2 Criar `pyproject.toml` com dependências diretas fixadas
+- [x] 1.2 Criar `pyproject.toml` com dependências diretas fixadas
 
 ```toml
 [build-system]
@@ -131,7 +131,7 @@ Run: `.venv/bin/python -m pip install --upgrade pip && .venv/bin/python -m pip i
 
 Expected: instalação termina sem escrever em `$(python3 -m site --user-site)`.
 
-- [ ] 1.3 Escrever o teste que falha para os pré-requisitos
+- [x] 1.3 Escrever o teste que falha para os pré-requisitos
 
 ```python
 from localdeck.prerequisites import check_prerequisites
@@ -146,7 +146,7 @@ Run: `.venv/bin/python -m pytest tests/unit/test_prerequisites.py -v`
 
 Expected: FAIL com `ModuleNotFoundError: No module named 'localdeck.prerequisites'`.
 
-- [ ] 1.4 Implementar modelos imutáveis e verificação mínima
+- [x] 1.4 Implementar modelos imutáveis e verificação mínima
 
 ```python
 @dataclass(frozen=True, slots=True)
@@ -195,7 +195,7 @@ class JobItemState(StrEnum):
     CANCELED = "canceled"
 ```
 
-- [ ] 1.5 Verificar fundação e commitar
+- [x] 1.5 Verificar fundação e commitar
 
 Run:
 
