@@ -228,7 +228,7 @@ git commit -m "build: create isolated Python foundation"
 - Produces: `History.completed() -> set[str]` e `History.record(song_id: str) -> None`.
 - Define: `DestinationView(id: str, name: str)`; nenhum campo contém o caminho absoluto.
 
-- [ ] 2.1 Escrever testes que rejeitam caminho do cliente e destino sem escrita
+- [x] 2.1 Escrever testes que rejeitam caminho do cliente e destino sem escrita
 
 ```python
 def test_registry_resolves_only_authorized_id(tmp_path):
@@ -243,7 +243,7 @@ Run: `.venv/bin/python -m pytest tests/unit/test_destination.py -v`
 
 Expected: FAIL porque `DestinationRegistry` ainda não existe.
 
-- [ ] 2.2 Implementar seletor macOS injetável e registro em memória
+- [x] 2.2 Implementar seletor macOS injetável e registro em memória
 
 ```python
 def macos_picker() -> Path | None:
@@ -260,7 +260,7 @@ def choose(self):
 
 `_authorize` resolve o caminho, confirma `is_dir()` e `os.access(path, os.W_OK)`, cria UUID aleatório e retorna somente `DestinationView(id, name)`.
 
-- [ ] 2.3 Escrever testes de sanitização, colisão e contenção
+- [x] 2.3 Escrever testes de sanitização, colisão e contenção
 
 ```python
 def test_collision_gets_stable_id_suffix(tmp_path, song):
@@ -274,7 +274,7 @@ Run: `.venv/bin/python -m pytest tests/unit/test_filenames.py -v`
 
 Expected: FAIL porque `safe_mp3_path` ainda não existe.
 
-- [ ] 2.4 Implementar nomes seguros e histórico com troca atômica
+- [x] 2.4 Implementar nomes seguros e histórico com troca atômica
 
 ```python
 def safe_mp3_path(root, song):
@@ -290,7 +290,7 @@ def record(self, song_id):
 
 `sanitize` remove `/`, `:`, NUL e controles, normaliza espaços e impede `.`/`..`; `_atomic_write` grava dentro de `.localdeck/` e usa `os.replace` no mesmo volume.
 
-- [ ] 2.5 Rodar testes de armazenamento e commitar
+- [x] 2.5 Rodar testes de armazenamento e commitar
 
 Run: `.venv/bin/python -m pytest tests/unit/test_destination.py tests/unit/test_filenames.py tests/unit/test_history.py -v`
 
