@@ -56,7 +56,7 @@ tests/e2e/*                           fluxos visuais no Chrome com backend falso
 tests/real/*                          smoke test manual e opt-in
 ```
 
-## 1. Ambiente isolado e fundação do domínio
+## Task 1: Ambiente isolado e fundação do domínio
 
 **Files:**
 - Create: `pyproject.toml`
@@ -211,7 +211,7 @@ git add .gitignore pyproject.toml src/localdeck tests/unit/test_prerequisites.py
 git commit -m "build: create isolated Python foundation"
 ```
 
-## 2. Destino autorizado, nomes e histórico atômico
+## Task 2: Destino autorizado, nomes e histórico atômico
 
 **Files:**
 - Create: `src/localdeck/destination.py`
@@ -301,7 +301,7 @@ git add src/localdeck/destination.py src/localdeck/filenames.py src/localdeck/hi
 git commit -m "feat: authorize destinations and track local history"
 ```
 
-## 3. Perfis do Chrome e listagem das músicas curtidas
+## Task 3: Perfis do Chrome e listagem das músicas curtidas
 
 **Files:**
 - Create: `src/localdeck/chrome.py`
@@ -380,7 +380,7 @@ git add src/localdeck/chrome.py src/localdeck/library.py tests/fixtures tests/un
 git commit -m "feat: load liked music through Chrome session"
 ```
 
-## 4. Seleção manual e sincronização incremental
+## Task 4: Seleção manual e sincronização incremental
 
 **Files:**
 - Create: `src/localdeck/selection.py`
@@ -428,7 +428,7 @@ git add src/localdeck/selection.py tests/unit/test_selection.py
 git commit -m "feat: define manual and incremental selection"
 ```
 
-## 5. Conversão MP3, metadados, capa e cancelamento
+## Task 5: Conversão MP3, metadados, capa e cancelamento
 
 **Files:**
 - Create: `src/localdeck/media.py`
@@ -520,7 +520,7 @@ git add src/localdeck/media.py tests/unit/test_media_options.py tests/integratio
 git commit -m "feat: convert downloads to tagged 320 kbps MP3"
 ```
 
-## 6. Fila serial, progresso, repetição e cancelamento
+## Task 6: Fila serial, progresso, repetição e cancelamento
 
 **Files:**
 - Create: `src/localdeck/jobs.py`
@@ -601,7 +601,7 @@ git add src/localdeck/jobs.py tests/unit/test_jobs.py
 git commit -m "feat: add observable serial download queue"
 ```
 
-## 7. Segurança local, serviços e API FastAPI
+## Task 7: Segurança local, serviços e API FastAPI
 
 **Files:**
 - Create: `src/localdeck/security.py`
@@ -685,7 +685,7 @@ git add src/localdeck/security.py src/localdeck/services.py src/localdeck/api.py
 git commit -m "feat: expose protected loopback API"
 ```
 
-## 8. Interface LocalDeck catálogo-primeiro
+## Task 8: Interface LocalDeck catálogo-primeiro
 
 **Files:**
 - Create: `src/localdeck/static/index.html`
@@ -813,7 +813,7 @@ git add scripts/fetch_fonts.py src/localdeck/static tests/e2e
 git commit -m "feat: build catalog-first LocalDeck interface"
 ```
 
-## 9. Responsividade, acessibilidade e estados de falha
+## Task 9: Responsividade, acessibilidade e estados de falha
 
 **Files:**
 - Modify: `src/localdeck/static/css/layout.css`
@@ -885,7 +885,7 @@ git add src/localdeck/static tests/e2e
 git commit -m "feat: polish responsive and accessible LocalDeck states"
 ```
 
-## 10. Inicialização macOS, documentação e verificação completa
+## Task 10: Inicialização macOS, documentação e verificação completa
 
 **Files:**
 - Create: `src/localdeck/main.py`
