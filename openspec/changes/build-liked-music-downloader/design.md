@@ -32,6 +32,24 @@ Será usado Python com FastAPI e Uvicorn, escutando exclusivamente em `127.0.0.1
 
 A interface usará HTML, CSS e JavaScript modular, servidos pelo próprio backend. Ela terá estados explícitos para pré-requisitos, pasta, biblioteca, seleção, confirmação incremental, processamento e resumo. React ou outro build frontend foi descartado porque a página tem um único fluxo e não precisa de uma cadeia Node separada.
 
+### Identidade visual LocalDeck
+
+A direção visual será “Transfer Deck”: uma ferramenta de biblioteca pessoal inspirada em equipamentos contemporâneos de transferência musical, sem imitar uma marca ou aparelho específico. O layout aprovado é catálogo-primeiro: a biblioteca ocupa a área principal e uma lateral funcional conecta fonte, destino, contagem e ações. O risco estético fica concentrado em um único gesto, o playhead laranja atravessando a régua entre fonte e destino durante o processamento; o restante da interface é quieto, preciso e orientado à leitura.
+
+Os tokens de cor são `case-silver #E9EDF5`, `deck-white #F9FBFF`, `transfer-blue #284EF5`, `signal-orange #FF693D`, `ink-navy #0B1535` e `complete-mint #A8FFDC`. Cores de estado manterão contraste textual e nunca serão o único meio de comunicar significado.
+
+Bricolage Grotesque será usada com moderação em títulos, Instrument Sans em textos e controles, e IBM Plex Mono em duração, bitrate, contagens e estados. As fontes serão distribuídas localmente com a aplicação para que a interface não dependa de rede além do acesso funcional ao YouTube Music.
+
+### Layout responsivo e movimento
+
+Em telas amplas, o Transfer Deck permanece como lateral vertical e a fila ativa aparece fixa na base do catálogo. Em telas estreitas, a lateral vira uma régua horizontal compacta, a tabela vira lista e a ação principal fica acessível sem ocultar título, artista ou estado. O layout não criará rolagem horizontal para o fluxo principal.
+
+Somente playhead e progresso terão animação contínua. A preferência `prefers-reduced-motion` removerá transições e atualizará os mesmos estados de forma imediata. Foco visível, ordem de tabulação, alvos confortáveis e contraste serão verificados como parte dos testes de interface.
+
+### Linguagem da interface
+
+A cópia será em português, direta e consistente com as ações aprovadas: “Baixar selecionadas”, “Sincronizar novas”, “Cancelar” e “Repetir falhas”. Estados vazios e erros explicarão o que aconteceu e qual ação resolve o problema, sem jargão como cookies, endpoints ou post-processadores na interface principal.
+
 ### Integração isolada com yt-dlp e FFmpeg
 
 Um adaptador encapsulará listagem, cookies, formatos, metadados e downloads do `yt-dlp`. O FFmpeg converterá o melhor áudio disponível para MP3 CBR 320 kbps e incorporará tags e capa. A fila processará uma faixa por vez para simplificar cancelamento, reduzir bloqueios do provedor e produzir progresso previsível.
@@ -72,6 +90,7 @@ Listagem e download serão testados com um adaptador falso. Regras de sincroniza
 - [Pouco espaço ou processo interrompido] → Verificar escrita, usar arquivo temporário e só atualizar o histórico após a conclusão.
 - [320 kbps não aumenta a qualidade da fonte] → Cumprir o formato solicitado sem afirmar ganho de fidelidade.
 - [Biblioteca muito grande] → Carregar progressivamente e manter apenas um download concorrente na primeira versão.
+- [Fontes ou identidade visual aumentarem o peso da página] → Distribuir apenas pesos usados, compactar ativos e manter fallback de sistema legível.
 
 ## Migration Plan
 

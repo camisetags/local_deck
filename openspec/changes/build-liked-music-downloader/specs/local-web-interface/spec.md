@@ -20,3 +20,42 @@ The system SHALL present loaded songs with search, selection, downloaded state, 
 #### Scenario: Library is ready
 - **WHEN** liked songs finish loading
 - **THEN** the user can search, select songs, download the selection, or request an incremental synchronization
+
+### Requirement: Catalog-first LocalDeck layout
+The system SHALL present the song catalog as the primary content and SHALL group source, destination, counts, output quality, and download actions in a functional Transfer Deck.
+
+#### Scenario: Wide viewport
+- **WHEN** the page has enough width for the desktop layout
+- **THEN** the Transfer Deck appears as a vertical control rail beside the catalog and the active queue appears at the catalog edge
+
+#### Scenario: Narrow viewport
+- **WHEN** the page is displayed on a narrow viewport
+- **THEN** the Transfer Deck becomes a compact horizontal rail and songs become a list without hiding title, artist, or download state
+
+### Requirement: LocalDeck visual system
+The system SHALL derive interface colors and typography from the approved LocalDeck tokens and SHALL load its fonts locally without a runtime font service.
+
+#### Scenario: Interface loads without external font access
+- **WHEN** external font services are unavailable
+- **THEN** the page loads Bricolage Grotesque, Instrument Sans, and IBM Plex Mono from application-owned assets
+
+### Requirement: Accessible interaction
+The system SHALL provide visible keyboard focus, logical tab order, body-text contrast of at least 4.5:1, non-color state labels, and interaction targets of at least 24 by 24 CSS pixels.
+
+#### Scenario: Keyboard-only operation
+- **WHEN** the user navigates the page without a pointer
+- **THEN** every library and download action is reachable and its focused state is visible
+
+### Requirement: Restrained motion
+The system SHALL limit continuous motion to transfer progress and SHALL honor the user's reduced-motion preference.
+
+#### Scenario: Reduced motion is enabled
+- **WHEN** the operating system requests reduced motion
+- **THEN** playhead and progress states update without animated transitions
+
+### Requirement: Consistent Portuguese copy
+The system SHALL use plain Portuguese action names consistently across controls, progress, completion, empty states, and errors.
+
+#### Scenario: Action completes
+- **WHEN** an action named “Baixar selecionadas” reaches a terminal state
+- **THEN** the resulting status describes the same download action without implementation jargon

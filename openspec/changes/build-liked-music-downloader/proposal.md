@@ -5,6 +5,7 @@ O usuário precisa salvar localmente, em MP3, músicas marcadas como gostei no Y
 ## What Changes
 
 - Adicionar uma página local que apresenta a biblioteca de músicas curtidas e permite selecionar faixas.
+- Aplicar a identidade LocalDeck com catálogo em primeiro plano e um Transfer Deck funcional para fonte, destino e ações.
 - Reutilizar a sessão autenticada do Chrome para consultar a biblioteca privada.
 - Oferecer download manual por padrão e sincronização incremental somente quando explicitamente escolhida.
 - Permitir a escolha de uma pasta local e manter nela o histórico dos itens já baixados.
@@ -16,7 +17,7 @@ O usuário precisa salvar localmente, em MP3, músicas marcadas como gostei no Y
 
 ### New Capabilities
 
-- `local-web-interface`: inicialização e acesso à página local, com estados de carregamento e controles do fluxo.
+- `local-web-interface`: inicialização e acesso à página local, identidade visual, responsividade, acessibilidade e controles do fluxo.
 - `liked-music-access`: autenticação pela sessão do Chrome e listagem de “Músicas que gostei”.
 - `download-selection-sync`: seleção manual e sincronização incremental explicitamente acionada.
 - `mp3-processing`: obtenção do áudio, conversão para MP3 320 kbps e incorporação de metadados e capa.
