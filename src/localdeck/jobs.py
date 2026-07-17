@@ -1,4 +1,5 @@
 import asyncio
+import errno
 import json
 from collections.abc import AsyncIterator, Callable
 from dataclasses import asdict, dataclass, field, replace
@@ -9,6 +10,17 @@ from uuid import uuid4
 from localdeck.history import History
 from localdeck.media import DownloadCanceled, MediaDownloader
 from localdeck.models import ChromeProfile, JobItemState, ProgressEvent, Song
+
+JOB_ERRORS = {
+    "disk_full": {
+        "code": "disk_full",
+        "message": "O destino está sem espaço. Libere espaço e tente novamente.",
+    },
+    "track_unavailable": {
+        "code": "track_unavailable",
+        "message": "A faixa não está disponível para baixar.",
+    },
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,7 +35,7 @@ class JobItem:
     song: Song
     state: JobItemState = JobItemState.QUEUED
     progress: ProgressEvent | None = None
-    error: str | None = None
+    error: dict[str, str] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +59,11 @@ class _Job:
 def encode_sse(snapshot: JobSnapshot) -> str:
     payload = json.dumps(asdict(snapshot), ensure_ascii=False)
     return f"data: {payload}\n\n"
+
+
+def classify_job_error(error: Exception) -> dict[str, str]:
+    code = "disk_full" if isinstance(error, OSError) and error.errno == errno.ENOSPC else None
+    return JOB_ERRORS[code or "track_unavailable"].copy()
 
 
 class JobManager:
@@ -158,7 +175,7 @@ class JobManager:
         self._set_state(job, item, JobItemState.COMPLETED)
 
     def _fail(self, job: _Job, item: JobItem, error: Exception) -> None:
-        item.error = str(error)
+        item.error = classify_job_error(error)
         self._set_state(job, item, JobItemState.FAILED)
 
     def _set_state(self, job: _Job, item: JobItem, state: JobItemState) -> None:

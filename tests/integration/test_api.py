@@ -1,12 +1,15 @@
 import errno
 import json
+from inspect import signature
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from localdeck.app import create_app
 from localdeck.destination import DestinationView, UnknownDestination
+from localdeck.jobs import JobManager
 from localdeck.library import ProviderAuthChanged, SessionExpired
 from localdeck.media import MediaDownloadError
 from localdeck.models import ChromeProfile, PrerequisiteStatus, Song
@@ -18,6 +21,14 @@ SONGS = [
     Song("b", "https://example.test/b", "B", "Artist"),
     Song("c", "https://example.test/c", "C", "Artist"),
 ]
+DISK_ERROR = {
+    "code": "disk_full",
+    "message": "O destino está sem espaço. Libere espaço e tente novamente.",
+}
+TRACK_ERROR = {
+    "code": "track_unavailable",
+    "message": "A faixa não está disponível para baixar.",
+}
 
 
 class FakeLibrary:
@@ -72,6 +83,11 @@ class FakeJobs:
         return None
 
 
+class NoSpaceDownloader:
+    def download(self, *_args):
+        raise OSError(errno.ENOSPC, "secret worker path")
+
+
 @pytest.fixture
 def services(tmp_path):
     profile = ChromeProfile("Default", "Pessoal", tmp_path / "Chrome")
@@ -116,6 +132,13 @@ def post_manual(client, headers):
 def error_result(disk, track):
     codes = disk.json()["error"]["code"], track.json()["error"]["code"]
     return codes, "secret" in disk.text + track.text
+
+
+async def disk_failure(services, root):
+    services.state = RuntimeState(services.profiles()[0], [SONGS[0]])
+    services.jobs = JobManager(NoSpaceDownloader())
+    job_id = await services.jobs.start([SONGS[0]], services.context(root))
+    return job_id, await services.jobs.wait(job_id)
 
 
 def test_status_reports_prerequisites_and_library_state(client):
@@ -216,8 +239,18 @@ def test_unknown_event_stream_is_rejected_before_streaming(client):
 
 def test_event_stream_redacts_job_error_details(client):
     response = client.get("/api/jobs/abc/events")
+    payload = json.loads(response.text.removeprefix("data: ").strip())
     assert "secret path" not in response.text
-    assert '"error":"track_unavailable"' in response.text
+    assert payload["items"][0]["error"] == TRACK_ERROR
+
+
+@pytest.mark.asyncio
+async def test_worker_disk_full_is_stable_in_snapshot_and_sse(client, services, tmp_path):
+    job_id, snapshot = await disk_failure(services, tmp_path)
+    response = client.get(f"/api/jobs/{job_id}/events")
+    payload = json.loads(response.text.removeprefix("data: ").strip())
+    assert (snapshot.items[0].error, payload["items"][0]["error"]) == (DISK_ERROR, DISK_ERROR)
+    assert "secret worker path" not in response.text
 
 
 def test_absolute_destination_id_is_rejected_without_leak(client, auth_headers, services):
@@ -241,3 +274,9 @@ def test_domain_io_errors_are_stable_and_redacted(client, auth_headers, services
 def test_default_composition_is_available_without_external_io():
     app = create_app()
     assert isinstance(app.state.services, Services)
+
+
+def test_app_factory_has_explicit_service_contract():
+    contract = signature(create_app)
+    assert contract.parameters["services"].annotation == Services | None
+    assert contract.return_annotation is FastAPI

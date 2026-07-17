@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 
 from localdeck.destination import InvalidDestination, UnknownDestination
 from localdeck.history import History
+from localdeck.jobs import JOB_ERRORS
 from localdeck.library import (
     LibraryUnavailable,
     NetworkUnavailable,
@@ -130,10 +131,15 @@ async def retry_job(job_id: str, services=Depends(get_services)):
     return {"job_id": await services.jobs.retry_failed(job_id)}
 
 
+def _safe_job_error(error) -> dict[str, str]:
+    code = error.get("code") if isinstance(error, dict) else None
+    return JOB_ERRORS.get(code, JOB_ERRORS["track_unavailable"]).copy()
+
+
 def _redact_items(items) -> None:
     for item in items:
         if item.get("error"):
-            item["error"] = "track_unavailable"
+            item["error"] = _safe_job_error(item["error"])
 
 
 def _redacted_event(event: str) -> str:

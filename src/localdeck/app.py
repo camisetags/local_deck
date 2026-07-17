@@ -7,7 +7,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from localdeck.api import configure_error_handlers, router
 from localdeck.security import LOOPBACK_HOSTS, SESSION_TOKEN, token_meta
-from localdeck.services import default_services
+from localdeck.services import Services, default_services
 
 STATIC_ROOT = Path(__file__).parent / "static"
 
@@ -30,7 +30,7 @@ def _configure(app: FastAPI) -> None:
     app.mount("/static", StaticFiles(directory=STATIC_ROOT, check_dir=False), name="static")
 
 
-def create_app(services=None) -> FastAPI:
+def create_app(services: Services | None = None) -> FastAPI:
     app = FastAPI()
     app.state.services, app.state.session_token = services or default_services(), SESSION_TOKEN
     _configure(app)
