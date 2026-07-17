@@ -91,11 +91,12 @@ def test_start_command_explains_missing_venv(tmp_path):
     assert ".venv/bin/python -m pip install -e '.[dev]'" in result.stdout
 
 
-def test_start_command_uses_project_venv(tmp_path):
+@pytest.mark.parametrize("shell", ["/bin/zsh", "/bin/bash"])
+def test_start_command_uses_project_venv(tmp_path, shell):
     script = tmp_path / "start.command"
     script.write_text((PROJECT_ROOT / "start.command").read_text(), encoding="utf-8")
     _write_fake_runtime(tmp_path)
-    result = subprocess.run(["/bin/zsh", script], capture_output=True, text=True, check=True)
+    result = subprocess.run([shell, script], capture_output=True, text=True, check=True)
     assert result.stdout.strip() == "-m localdeck.main"
 
 
