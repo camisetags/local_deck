@@ -1,3 +1,4 @@
+import errno
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -9,6 +10,7 @@ from yt_dlp import YoutubeDL
 
 from localdeck.filenames import safe_mp3_path
 from localdeck.models import ProgressEvent, Song
+from localdeck.provider_errors import translated_error
 
 POSTPROCESSORS = [
     {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "320"},
@@ -104,8 +106,11 @@ class MediaDownloader:
 
     def _run(self, song, profile, temp, callback, cancel) -> None:
         _check_canceled(cancel)
-        with self._factory(build_options(profile, temp, callback, cancel)) as ydl:
-            ydl.download([song.url])
+        try:
+            with self._factory(build_options(profile, temp, callback, cancel)) as ydl:
+                ydl.download([song.url])
+        except Exception as error:
+            _raise_download_error(error)
 
     def download(self, song, profile, root, on_progress, cancel) -> Path:
         with TemporaryDirectory(dir=root) as directory:
@@ -113,3 +118,11 @@ class MediaDownloader:
             self._run(song, profile, temp, on_progress, cancel)
             _check_canceled(cancel)
             return _publish(_mp3(temp), root, song)
+
+
+def _raise_download_error(error: Exception) -> None:
+    if isinstance(error, DownloadCanceled):
+        raise error
+    if isinstance(error, OSError) and error.errno == errno.ENOSPC:
+        raise error
+    raise translated_error(error, MediaDownloadError) from None

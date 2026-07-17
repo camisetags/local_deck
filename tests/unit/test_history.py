@@ -1,8 +1,12 @@
 import json
+import os
+from pathlib import Path
 
 import pytest
 
 from localdeck.history import History
+from localdeck.models import Song
+from localdeck.selection import incremental_candidates
 
 
 def test_missing_history_is_empty_without_creating_files(tmp_path):
@@ -32,13 +36,28 @@ def test_corrupted_history_is_treated_as_empty(tmp_path):
     assert History(tmp_path).completed() == set()
 
 
-def test_replace_failure_preserves_previous_history(tmp_path, monkeypatch):
+def test_replace_failure_recovers_new_id_after_restart(tmp_path, monkeypatch):
     history = History(tmp_path)
     history.record("kept")
-    monkeypatch.setattr("localdeck.history.os.replace", _fail_replace)
+    _fail_history_replace(monkeypatch)
+    history.record("recovered")
+    assert History(tmp_path).completed() == {"kept", "recovered"}
+    assert any((tmp_path / ".localdeck" / "history-receipts").iterdir())
+
+
+def test_restart_incremental_skips_id_kept_in_receipt(tmp_path, monkeypatch):
+    _fail_history_replace(monkeypatch)
+    History(tmp_path).record("recovered")
+    songs = [Song("recovered", "url", "Title", "Artist")]
+    assert incremental_candidates(songs, History(tmp_path).completed()) == []
+
+
+def test_history_rejects_receipt_directory_symlink(tmp_path):
+    metadata, outside = tmp_path / ".localdeck", tmp_path / "outside"
+    _symlink_receipts(metadata, outside)
     with pytest.raises(OSError):
-        history.record("lost")
-    assert history.completed() == {"kept"}
+        History(tmp_path).record("song-a")
+    assert list(outside.iterdir()) == []
 
 
 def test_history_rejects_metadata_symlink_outside_destination(tmp_path):
@@ -55,14 +74,30 @@ def test_history_does_not_read_file_symlink_outside_destination(tmp_path):
     assert History(root).completed() == set()
 
 
-def _fail_replace(source, target):
-    raise OSError("replace failed")
+def _fail_history_replace(monkeypatch):
+    replace = os.replace
+    monkeypatch.setattr("localdeck.history.os.replace", _history_replace_failure(replace))
+
+
+def _history_replace_failure(replace):
+    def fail(source, target):
+        if Path(target).name == "history.json":
+            raise OSError("replace failed")
+        return replace(source, target)
+
+    return fail
 
 
 def _symlink_metadata(root, outside):
     root.mkdir()
     outside.mkdir()
     (root / ".localdeck").symlink_to(outside, target_is_directory=True)
+
+
+def _symlink_receipts(metadata, outside):
+    metadata.mkdir()
+    outside.mkdir()
+    (metadata / "history-receipts").symlink_to(outside, target_is_directory=True)
 
 
 def _symlink_history_file(root, outside):

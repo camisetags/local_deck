@@ -1,5 +1,7 @@
 import asyncio
+import errno
 import json
+import os
 from pathlib import Path
 from threading import Event, Lock
 
@@ -7,6 +9,7 @@ import pytest
 
 from localdeck.history import History
 from localdeck.jobs import DownloadContext, JobManager
+from localdeck.library import NetworkUnavailable, ProviderAuthChanged, SessionExpired
 from localdeck.media import DownloadCanceled
 from localdeck.models import ChromeProfile, ProgressEvent, Song
 
@@ -78,6 +81,17 @@ class BlockingDownloader(FakeDownloader):
         raise DownloadCanceled("cancelado pelo usuário")
 
 
+class CancelAfterPublishManager(JobManager):
+    def _success(self, job, item, path) -> None:
+        self.cancel(job.id)
+        super()._success(job, item, path)
+
+
+class ReceiptFailingHistory:
+    def record(self, _song_id) -> None:
+        raise OSError("receipt unavailable")
+
+
 @pytest.fixture
 def context(tmp_path):
     profile = ChromeProfile("Default", "Pessoal", tmp_path)
@@ -130,6 +144,47 @@ async def test_cancel_preserves_completed_item_and_history(context):
     manager.cancel(job_id)
     snapshot = await manager.wait(job_id)
     assert state_history(snapshot, context) == (["completed", "canceled", "canceled"], {"a"})
+
+
+@pytest.mark.asyncio
+async def test_cancel_after_published_path_keeps_completion(context):
+    manager = CancelAfterPublishManager(FakeDownloader())
+    snapshot = await manager.wait(await manager.start([song("published")], context))
+    assert state_history(snapshot, context) == (["completed"], {"published"})
+
+
+@pytest.mark.asyncio
+async def test_cancel_after_path_does_not_hide_receipt_failure(context):
+    context = DownloadContext(context.profile, context.root, ReceiptFailingHistory())
+    manager = CancelAfterPublishManager(FakeDownloader())
+    snapshot = await manager.wait(await manager.start([song("published")], context))
+    assert states(snapshot) == ["failed"]
+
+
+@pytest.mark.asyncio
+async def test_history_replace_failure_still_completes_without_retry(context, monkeypatch):
+    _fail_history_replace(monkeypatch)
+    manager = JobManager(FakeDownloader())
+    snapshot = await manager.wait(await manager.start([song("published")], context))
+    assert states(snapshot) == ["completed"]
+    with pytest.raises(ValueError, match="não possui falhas"):
+        await manager.retry_failed(snapshot.id)
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (SessionExpired("safe"), "session_expired"),
+        (ProviderAuthChanged("safe"), "provider_auth_changed"),
+        (NetworkUnavailable("safe"), "network_unavailable"),
+        (OSError(errno.ENOSPC, "secret"), "disk_full"),
+    ],
+)
+def test_job_error_categories_are_stable_and_redacted(error, code):
+    from localdeck.jobs import classify_job_error
+
+    assert classify_job_error(error)["code"] == code
+    assert "secret" not in classify_job_error(error)["message"]
 
 
 @pytest.mark.asyncio
@@ -254,3 +309,17 @@ async def concurrent_starts(manager, context):
         manager.start([song("same")], context),
         return_exceptions=True,
     )
+
+
+def _fail_history_replace(monkeypatch):
+    replace = os.replace
+    monkeypatch.setattr("localdeck.history.os.replace", _history_replace_failure(replace))
+
+
+def _history_replace_failure(replace):
+    def fail(source, target):
+        if Path(target).name == "history.json":
+            raise OSError("aggregate replace failed")
+        return replace(source, target)
+
+    return fail

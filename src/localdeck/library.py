@@ -4,27 +4,22 @@ from typing import Any, Protocol
 from yt_dlp import YoutubeDL
 
 from localdeck.models import ChromeProfile, Song
+from localdeck.provider_errors import (
+    LibraryUnavailable,
+    NetworkUnavailable,
+    ProviderAuthChanged,
+    SessionExpired,
+    translated_error,
+)
 
+__all__ = [
+    "LibraryUnavailable",
+    "NetworkUnavailable",
+    "ProviderAuthChanged",
+    "SessionExpired",
+    "YtDlpLibrary",
+]
 LIKED_MUSIC_URL = "https://music.youtube.com/playlist?list=LM"
-_AUTH_CHANGED = ("po token", "visitor data", "authentication token", "authentication requirements", "oauth")
-_SESSION_EXPIRED = ("sign in", "login", "cookie", "session", "not authenticated")
-_NETWORK_DOWN = ("network", "timed out", "timeout", "unable to download", "http error 5", "dns")
-
-
-class LibraryUnavailable(RuntimeError):
-    pass
-
-
-class SessionExpired(LibraryUnavailable):
-    pass
-
-
-class ProviderAuthChanged(LibraryUnavailable):
-    pass
-
-
-class NetworkUnavailable(LibraryUnavailable):
-    pass
 
 
 class MusicLibrary(Protocol):
@@ -34,7 +29,9 @@ class MusicLibrary(Protocol):
 def _list_options(profile: ChromeProfile) -> dict[str, Any]:
     return {
         "cookiesfrombrowser": ("chrome", str(profile.path), None, None),
-        "extract_flat": True, "quiet": True, "ignoreerrors": True,
+        "extract_flat": True,
+        "quiet": True,
+        "ignoreerrors": True,
     }
 
 
@@ -67,20 +64,8 @@ def map_song(item: dict[str, Any]) -> Song:
     return Song(*_identity(item), *_display(item), *_details(item))
 
 
-def _error_type(error: Exception) -> type[LibraryUnavailable]:
-    message = str(error).lower()
-    if any(token in message for token in _AUTH_CHANGED):
-        return ProviderAuthChanged
-    if any(token in message for token in _SESSION_EXPIRED):
-        return SessionExpired
-    return NetworkUnavailable if any(token in message for token in _NETWORK_DOWN) else LibraryUnavailable
-
-
 def _translated(error: Exception) -> LibraryUnavailable:
-    messages = {ProviderAuthChanged: "Provider authentication changed",
-                SessionExpired: "Chrome session expired", NetworkUnavailable: "Network unavailable"}
-    error_type = _error_type(error)
-    return error_type(messages.get(error_type, "Music library unavailable"))
+    return translated_error(error, LibraryUnavailable)
 
 
 class YtDlpLibrary:

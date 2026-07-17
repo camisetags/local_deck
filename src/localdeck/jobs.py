@@ -10,8 +10,21 @@ from uuid import uuid4
 from localdeck.history import History
 from localdeck.media import DownloadCanceled, MediaDownloader
 from localdeck.models import ChromeProfile, JobItemState, ProgressEvent, Song
+from localdeck.provider_errors import NetworkUnavailable, ProviderAuthChanged, SessionExpired
 
 JOB_ERRORS = {
+    "session_expired": {
+        "code": "session_expired",
+        "message": "Sua sessão expirou. Escolha outro perfil ou entre novamente no YouTube Music.",
+    },
+    "provider_auth_changed": {
+        "code": "provider_auth_changed",
+        "message": "O acesso mudou. Escolha outro perfil ou entre novamente no YouTube Music.",
+    },
+    "network_unavailable": {
+        "code": "network_unavailable",
+        "message": "A rede está indisponível. Tente novamente.",
+    },
     "disk_full": {
         "code": "disk_full",
         "message": "O destino está sem espaço. Libere espaço e tente novamente.",
@@ -20,6 +33,11 @@ JOB_ERRORS = {
         "code": "track_unavailable",
         "message": "A faixa não está disponível para baixar.",
     },
+}
+_JOB_ERROR_CODES = {
+    SessionExpired: "session_expired",
+    ProviderAuthChanged: "provider_auth_changed",
+    NetworkUnavailable: "network_unavailable",
 }
 
 
@@ -62,8 +80,16 @@ def encode_sse(snapshot: JobSnapshot) -> str:
 
 
 def classify_job_error(error: Exception) -> dict[str, str]:
-    code = "disk_full" if isinstance(error, OSError) and error.errno == errno.ENOSPC else None
-    return JOB_ERRORS[code or "track_unavailable"].copy()
+    return JOB_ERRORS[_job_error_code(error)].copy()
+
+
+def _job_error_code(error: Exception) -> str:
+    if isinstance(error, OSError) and error.errno == errno.ENOSPC:
+        return "disk_full"
+    return next(
+        (code for kind, code in _JOB_ERROR_CODES.items() if isinstance(error, kind)),
+        "track_unavailable",
+    )
 
 
 class JobManager:
@@ -144,12 +170,22 @@ class JobManager:
             await self._execute(job, item)
 
     async def _execute(self, job: _Job, item: JobItem) -> None:
-        callback = self._progress_callback(job, item)
         try:
-            path = await asyncio.to_thread(self._download, job, item, callback)
-            self._success(job, item, path)
+            path = await self._download_item(job, item)
         except Exception as error:
             self._handle_error(job, item, error)
+        else:
+            self._finish_published(job, item, path)
+
+    async def _download_item(self, job: _Job, item: JobItem) -> Path:
+        callback = self._progress_callback(job, item)
+        return await asyncio.to_thread(self._download, job, item, callback)
+
+    def _finish_published(self, job: _Job, item: JobItem, path: Path) -> None:
+        try:
+            self._success(job, item, path)
+        except Exception as error:
+            self._fail(job, item, error)
 
     def _progress_callback(self, job: _Job, item: JobItem) -> Callable:
         loop = asyncio.get_running_loop()
@@ -168,9 +204,6 @@ class JobManager:
         )
 
     def _success(self, job: _Job, item: JobItem, path: Path) -> None:
-        if job.cancel.is_set():
-            self._set_state(job, item, JobItemState.CANCELED)
-            return
         self._complete(job, item, path)
 
     def _handle_error(self, job: _Job, item: JobItem, error: Exception) -> None:

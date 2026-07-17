@@ -1,3 +1,4 @@
+import errno
 from pathlib import Path
 from threading import Event
 
@@ -10,6 +11,7 @@ from localdeck.media import (
     build_options,
     normalize_progress,
 )
+from localdeck.library import NetworkUnavailable, ProviderAuthChanged, SessionExpired
 from localdeck.models import ChromeProfile, Song
 
 SONG = Song("song-1", "https://example.test/song-1", "Faixa", "Artista")
@@ -73,12 +75,20 @@ def test_downloader_never_overwrites_existing_file(tmp_path):
     assert result.name == "Artista - Faixa [song1].mp3"
 
 
-def test_downloader_cleans_partial_after_failure(tmp_path):
-    with pytest.raises(RuntimeError, match="download failed"):
+def test_downloader_cleans_partial_after_failure_without_leaking_details(tmp_path):
+    with pytest.raises(MediaDownloadError) as caught:
         MediaDownloader(FakeYdl(_write_partial_then_fail)).download(
             SONG, _profile(), tmp_path, lambda event: None, Event()
         )
     assert list(tmp_path.iterdir()) == []
+    assert "download failed" not in str(caught.value)
+
+
+def test_downloader_preserves_disk_full(tmp_path):
+    downloader = MediaDownloader(FakeYdl(_raising_os_error()))
+    with pytest.raises(OSError) as caught:
+        downloader.download(SONG, _profile(), tmp_path, lambda event: None, Event())
+    assert caught.value.errno == errno.ENOSPC
 
 
 def test_downloader_rejects_missing_mp3_and_leaves_no_final_file(tmp_path):
@@ -104,6 +114,21 @@ def test_downloader_cancels_after_last_hook_without_publishing(tmp_path):
     with pytest.raises(DownloadCanceled):
         _download(downloader, tmp_path, cancel)
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("Sign in again; cookie expired", SessionExpired),
+        ("YouTube now requires a PO Token", ProviderAuthChanged),
+        ("Unable to download webpage: timed out", NetworkUnavailable),
+    ],
+)
+def test_downloader_classifies_yt_dlp_failures_without_details(tmp_path, message, expected):
+    downloader = MediaDownloader(FakeYdl(_raising(message)))
+    with pytest.raises(expected) as caught:
+        downloader.download(SONG, _profile(), tmp_path, lambda event: None, Event())
+    assert message not in str(caught.value)
 
 
 class FakeYdl:
@@ -152,6 +177,20 @@ def _cancel_after_mp3(cancel):
     def action(options, urls):
         _write_mp3(options, urls)
         cancel.set()
+
+    return action
+
+
+def _raising(message):
+    def action(_options, _urls):
+        raise RuntimeError(message)
+
+    return action
+
+
+def _raising_os_error():
+    def action(_options, _urls):
+        raise OSError(errno.ENOSPC, "secret path")
 
     return action
 

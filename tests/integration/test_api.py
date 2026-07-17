@@ -10,8 +10,8 @@ from fastapi.testclient import TestClient
 from localdeck.app import create_app
 from localdeck.chrome import list_profiles
 from localdeck.destination import DestinationView, UnknownDestination
-from localdeck.jobs import JobManager
-from localdeck.library import ProviderAuthChanged, SessionExpired
+from localdeck.jobs import JOB_ERRORS, JobManager
+from localdeck.library import NetworkUnavailable, ProviderAuthChanged, SessionExpired
 from localdeck.media import MediaDownloadError
 from localdeck.models import ChromeProfile, PrerequisiteStatus, Song
 from localdeck.services import RuntimeState, Services
@@ -94,6 +94,14 @@ class NoSpaceDownloader:
         raise OSError(errno.ENOSPC, "secret worker path")
 
 
+class FailingDownloader:
+    def __init__(self, error):
+        self.error = error
+
+    def download(self, *_args):
+        raise self.error
+
+
 @pytest.fixture
 def services(tmp_path):
     profile = ChromeProfile("Default", "Pessoal", tmp_path / "Chrome")
@@ -147,6 +155,13 @@ def job_error(response):
 async def disk_failure(services, root):
     services.state = RuntimeState(services.profiles()[0], [SONGS[0]])
     services.jobs = JobManager(NoSpaceDownloader())
+    job_id = await services.jobs.start([SONGS[0]], services.context(root))
+    return job_id, await services.jobs.wait(job_id)
+
+
+async def worker_failure(services, root, error):
+    services.state = RuntimeState(services.profiles()[0], [SONGS[0]])
+    services.jobs = JobManager(FailingDownloader(error))
     job_id = await services.jobs.start([SONGS[0]], services.context(root))
     return job_id, await services.jobs.wait(job_id)
 
@@ -289,6 +304,24 @@ async def test_worker_disk_full_is_stable_in_snapshot_and_sse(client, services, 
     payload = json.loads(response.text.removeprefix("data: ").strip())
     assert (snapshot.items[0].error, payload["items"][0]["error"]) == (DISK_ERROR, DISK_ERROR)
     assert "secret worker path" not in response.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (SessionExpired("secret"), "session_expired"),
+        (ProviderAuthChanged("secret"), "provider_auth_changed"),
+        (NetworkUnavailable("secret"), "network_unavailable"),
+    ],
+)
+async def test_provider_error_is_safe_in_sse(client, services, tmp_path, error, code):
+    job_id, snapshot = await worker_failure(services, tmp_path, error)
+    response = client.get(f"/api/jobs/{job_id}/events")
+    payload = json.loads(response.text.removeprefix("data: ").strip())
+    expected = JOB_ERRORS[code]
+    assert (snapshot.items[0].error, payload["items"][0]["error"]) == (expected, expected)
+    assert "secret" not in response.text
 
 
 def test_absolute_destination_id_is_rejected_without_leak(client, auth_headers, services):
