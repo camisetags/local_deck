@@ -1,0 +1,10 @@
+{
+  "profile": {
+    "info_cache": {
+      "Default": {"name": "Pessoa 1"},
+      "Profile 2": {"name": "Música"},
+      "Profile 7": {"name": "Trabalho"}
+    },
+    "last_active_profiles": ["Profile 2", "Default"]
+  }
+}
