@@ -315,7 +315,7 @@ git commit -m "feat: authorize destinations and track local history"
 - Produces: protocolo `MusicLibrary.fetch(profile: ChromeProfile) -> list[Song]`.
 - Produces: `YtDlpLibrary.fetch(profile: ChromeProfile) -> list[Song]`.
 
-- [ ] 3.1 Escrever testes para ordem recente e nomes de perfis
+- [x] 3.1 Escrever testes para ordem recente e nomes de perfis
 
 ```python
 def test_profiles_follow_last_active_order(chrome_root):
@@ -328,7 +328,7 @@ Run: `.venv/bin/python -m pytest tests/unit/test_chrome.py -v`
 
 Expected: FAIL porque `list_profiles` ainda não existe.
 
-- [ ] 3.2 Implementar leitura somente de `Local State`
+- [x] 3.2 Implementar leitura somente de `Local State`
 
 ```python
 def list_profiles(chrome_root):
@@ -340,7 +340,7 @@ def list_profiles(chrome_root):
 
 Não abrir o banco `Cookies`, não copiar arquivos do Chrome e incluir `Default` como fallback quando a lista recente vier vazia.
 
-- [ ] 3.3 Escrever teste do adaptador com resposta yt-dlp falsa
+- [x] 3.3 Escrever teste do adaptador com resposta yt-dlp falsa
 
 ```python
 def test_library_maps_available_metadata(fake_ydl, profile):
@@ -354,7 +354,7 @@ Run: `.venv/bin/python -m pytest tests/unit/test_library.py -v`
 
 Expected: FAIL porque `YtDlpLibrary` ainda não existe.
 
-- [ ] 3.4 Implementar listagem completa e classificação de erros
+- [x] 3.4 Implementar listagem completa e classificação de erros
 
 ```python
 def _list_options(profile):
@@ -369,7 +369,7 @@ def fetch(self, profile):
 
 Usar `https://music.youtube.com/playlist?list=LM`; `map_song` aplica fallback `track/title` e `artist/uploader/channel`. Traduzir falhas para `SessionExpired`, `ProviderAuthChanged`, `NetworkUnavailable` ou `LibraryUnavailable` sem expor cookies em logs.
 
-- [ ] 3.5 Rodar testes de perfis/listagem e commitar
+- [x] 3.5 Rodar testes de perfis/listagem e commitar
 
 Run: `.venv/bin/python -m pytest tests/unit/test_chrome.py tests/unit/test_library.py -v`
 
