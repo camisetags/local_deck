@@ -111,4 +111,5 @@ class MediaDownloader:
         with TemporaryDirectory(dir=root) as directory:
             temp = Path(directory)
             self._run(song, profile, temp, on_progress, cancel)
+            _check_canceled(cancel)
             return _publish(_mp3(temp), root, song)

@@ -98,6 +98,14 @@ def test_downloader_cancellation_cleans_partial_file(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
+def test_downloader_cancels_after_last_hook_without_publishing(tmp_path):
+    cancel = Event()
+    downloader = MediaDownloader(FakeYdl(_cancel_after_mp3(cancel)))
+    with pytest.raises(DownloadCanceled):
+        _download(downloader, tmp_path, cancel)
+    assert list(tmp_path.iterdir()) == []
+
+
 class FakeYdl:
     def __init__(self, action):
         self.action = action
@@ -138,6 +146,18 @@ def _canceling_action(cancel):
         options["progress_hooks"][0]({"status": "downloading"})
 
     return action
+
+
+def _cancel_after_mp3(cancel):
+    def action(options, urls):
+        _write_mp3(options, urls)
+        cancel.set()
+
+    return action
+
+
+def _download(downloader, root, cancel):
+    return downloader.download(SONG, _profile(), root, lambda event: None, cancel)
 
 
 def _profile():
