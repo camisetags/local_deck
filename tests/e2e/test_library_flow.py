@@ -1,3 +1,5 @@
+import json
+import re
 from pathlib import Path
 
 from playwright.sync_api import expect
@@ -11,26 +13,111 @@ def load_library(page, localdeck_server):
     page.get_by_role("button", name="Carregar minhas curtidas").click()
 
 
-def test_user_selects_and_starts_manual_download(page, localdeck_server):
+def screenshot(page, name):
+    VISUALS.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=VISUALS / name, full_page=True)
+
+
+def start_after_dark(page, localdeck_server):
     load_library(page, localdeck_server)
     page.get_by_role("checkbox", name="Selecionar After Dark").check()
     page.get_by_role("button", name="Baixar 1 selecionada").click()
+
+
+def test_user_selects_and_starts_manual_download(page, localdeck_server):
+    start_after_dark(page, localdeck_server)
     expect(page.get_by_text("After Dark — Mr.Kitty")).to_be_visible()
+
+
+def test_backend_injects_single_real_token(page, localdeck_server):
+    page.goto(localdeck_server)
+    tokens = page.locator('meta[name="localdeck-token"]')
+    assert tokens.count() == 1
+    assert tokens.get_attribute("content") == "e2e-local-token"
+    page.get_by_role("button", name="Carregar minhas curtidas").click()
+    expect(page.get_by_text("After Dark", exact=True)).to_be_visible()
 
 
 def test_user_searches_loaded_library(page, localdeck_server):
     load_library(page, localdeck_server)
     page.get_by_role("searchbox", name="Pesquisar biblioteca").fill("Midnight")
-    assert page.get_by_text("Midnight City", exact=True).is_visible()
-    assert page.get_by_text("After Dark", exact=True).is_hidden()
+    expect(page.get_by_text("Midnight City", exact=True)).to_be_visible()
+    expect(page.get_by_text("After Dark", exact=True)).to_be_hidden()
 
 
 def test_incremental_requires_preview_confirmation(page, localdeck_server):
     load_library(page, localdeck_server)
     page.get_by_role("button", name="Sincronizar novas").click()
     expect(page.get_by_role("dialog").get_by_text("2 novas faixas")).to_be_visible()
+    screenshot(page, "localdeck-dialog.png")
     page.get_by_role("button", name="Confirmar 2 downloads").click()
     expect(page.get_by_text("Transferência em andamento")).to_be_visible()
+
+
+def blocked_status(route):
+    route.fulfill(json={"python": True, "chrome": False, "ffmpeg": True})
+
+
+def test_missing_prerequisite_blocks_downloads(page, localdeck_server):
+    page.route("**/api/status", blocked_status)
+    load_library(page, localdeck_server)
+    expect(page.get_by_text("Abra o Chrome para acessar suas curtidas")).to_be_visible()
+    page.get_by_role("checkbox", name="Selecionar After Dark").check()
+    expect(page.get_by_role("button", name="Baixar 1 selecionada")).to_be_disabled()
+    expect(page.get_by_role("button", name="Sincronizar novas")).to_be_disabled()
+
+
+def test_progress_uses_nested_percent_and_portuguese(page, localdeck_server):
+    start_after_dark(page, localdeck_server)
+    expect(page.get_by_text("Baixando · 43%", exact=True)).to_be_visible()
+    screenshot(page, "localdeck-progress.png")
+    assert page.get_by_text("active", exact=True).is_hidden()
+
+
+def library_error(route):
+    payload = {"error": {"code": "provider_auth_changed", "message": "Atualize o LocalDeck."}}
+    route.fulfill(status=502, json=payload)
+
+
+def test_error_envelope_preserves_actionable_message(page, localdeck_server):
+    page.route("**/api/library/load", library_error)
+    page.goto(localdeck_server)
+    page.get_by_role("button", name="Carregar minhas curtidas").click()
+    expect(page.get_by_role("alert")).to_have_text("Atualize o LocalDeck.")
+    screenshot(page, "localdeck-error.png")
+
+
+def test_destination_preview_derives_downloaded_badges(page, localdeck_server):
+    load_library(page, localdeck_server)
+    page.get_by_role("button", name="Escolher pasta").click()
+    expect(page.get_by_role("row").filter(has_text="Intro")).to_contain_text("Baixada")
+    page.get_by_label("Exibir").select_option("downloaded")
+    expect(page.get_by_text("Intro", exact=True)).to_be_visible()
+    assert page.get_by_text("After Dark", exact=True).is_hidden()
+
+
+def failed_events(route):
+    item = {
+        "song": {"id": "after-dark", "title": "After Dark", "artist": "Mr.Kitty"},
+        "state": "failed",
+    }
+    payload = {"id": "job-1", "items": [item], "terminal": True}
+    route.fulfill(body=f"data: {json.dumps(payload)}\n\n", content_type="text/event-stream")
+
+
+def test_failure_shows_retry_and_summary(page, localdeck_server):
+    page.route("**/api/jobs/*/events", failed_events)
+    start_after_dark(page, localdeck_server)
+    expect(page.get_by_role("button", name="Repetir falhas")).to_be_visible()
+    expect(page.locator("#summary-copy")).to_have_text("0 concluídas · 1 falha · 0 canceladas")
+    expect(page.get_by_text("Falhou", exact=True)).to_be_visible()
+    screenshot(page, "localdeck-retry-summary.png")
+
+
+def test_terminal_queue_heading_is_not_in_progress(page, localdeck_server):
+    page.route("**/api/jobs/*/events", failed_events)
+    start_after_dark(page, localdeck_server)
+    expect(page.get_by_role("heading", name="Transferência encerrada")).to_be_visible()
 
 
 def empty_preview(route):
@@ -66,6 +153,34 @@ def button_colors(page):
     return page.locator("#sync-new").evaluate(script)
 
 
+def css_channels(page, selector, prop):
+    script = "(node, prop) => getComputedStyle(node)[prop]"
+    value = page.locator(selector).evaluate(script, prop)
+    return tuple(float(part) for part in re.findall(r"[\d.]+", value))
+
+
+def composite(foreground, background):
+    alpha = foreground[3] if len(foreground) == 4 else 1
+    return tuple(foreground[i] * alpha + background[i] * (1 - alpha) for i in range(3))
+
+
+def linear(channel):
+    value = channel / 255
+    return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+
+def luminance(color):
+    red, green, blue = (linear(channel) for channel in color)
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def contrast_ratio(page, selector):
+    foreground = css_channels(page, selector, "color")
+    background = css_channels(page, "body", "backgroundColor")
+    light, dark = sorted((luminance(composite(foreground, background)), luminance(background)))
+    return (dark + 0.05) / (light + 0.05)
+
+
 def test_mobile_transfer_deck_is_compact_and_legible(page, localdeck_server):
     page.set_viewport_size({"width": 390, "height": 844})
     load_library(page, localdeck_server)
@@ -73,6 +188,11 @@ def test_mobile_transfer_deck_is_compact_and_legible(page, localdeck_server):
     colors = button_colors(page)
     assert deck_height < 500
     assert colors[0] != colors[1]
+
+
+def test_header_copy_meets_wcag_contrast(page, localdeck_server):
+    page.goto(localdeck_server)
+    assert contrast_ratio(page, ".masthead__line") >= 4.5
 
 
 def test_keyboard_focus_starts_at_catalog_skip_link(page, localdeck_server):

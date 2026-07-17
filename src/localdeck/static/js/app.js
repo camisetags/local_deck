@@ -5,7 +5,7 @@ import {render} from "./render.js";
 const byId = (id) => document.getElementById(id);
 
 function message(error) {
-  return error?.message || error?.detail || "A ação não foi concluída. Tente novamente.";
+  return error?.error?.message || error?.message || error?.detail || "A ação não foi concluída. Tente novamente.";
 }
 
 async function run(action) {
@@ -33,11 +33,14 @@ async function loadLibrary() {
   const profile_key = getState().profile?.key;
   const payload = await api("/api/library/load", post({profile_key}));
   set({songs: songsFrom(payload), selection: new Set()});
+  if (getState().destination) await refreshPreview(await activeDestination());
 }
 
 async function chooseDestination() {
   const destination = await api("/api/destinations/choose", post());
+  if (!destination) return null;
   set({destination});
+  await refreshPreview({destination_id: destination.id});
   return destination;
 }
 
@@ -70,6 +73,14 @@ function previewSongs(preview) {
   return getState().songs.filter((song) => preview.ids.includes(song.id));
 }
 
+async function refreshPreview(destination) {
+  const preview = await api("/api/jobs/incremental/preview", post(destination));
+  const pending = new Set(preview.ids);
+  const downloaded = new Set(getState().songs.filter((song) => !pending.has(song.id)).map((song) => song.id));
+  set({preview, downloaded});
+  return preview;
+}
+
 function showSyncDialog(count) {
   if (count === 0) return set({job: null, notice: "Sua pasta já está sincronizada"});
   set({notice: null});
@@ -79,15 +90,16 @@ function showSyncDialog(count) {
 }
 
 async function previewIncremental() {
-  const preview = await api("/api/jobs/incremental/preview", post(await activeDestination()));
-  set({preview});
+  const destination = await activeDestination();
+  const preview = getState().preview || await refreshPreview(destination);
   showSyncDialog(preview.count);
 }
 
 async function confirmIncremental(event) {
   event.preventDefault();
   byId("sync-dialog").close();
-  const result = await api("/api/jobs/incremental", post(await activeDestination()));
+  const body = {...await activeDestination(), confirmed: true};
+  const result = await api("/api/jobs/incremental", post(body));
   watchJob(result.job_id, previewSongs(getState().preview));
 }
 

@@ -36,12 +36,13 @@ def index_response():
     path = STATIC / "index.html"
     if not path.exists():
         return HTMLResponse("Interface ausente", status_code=404)
-    return HTMLResponse(path.read_text().replace("{{LOCALDECK_TOKEN}}", TOKEN))
+    token = f'<meta name="localdeck-token" content="{TOKEN}">'
+    return HTMLResponse(path.read_text().replace("</head>", f"{token}</head>", 1))
 
 
 def event_payload():
-    item = {"song": SONGS[0], "state": "completed", "percent": 100}
-    snapshot = {"id": "job-1", "items": [item], "terminal": True}
+    item = {"song": SONGS[0], "state": "active", "progress": {"percent": 42.5}}
+    snapshot = {"id": "job-1", "items": [item], "terminal": False}
     yield f"data: {json.dumps(snapshot)}\n\n"
 
 
@@ -69,14 +70,14 @@ def add_mutation_routes(app):
 
 def add_job_routes(app):
     app.add_api_route("/api/jobs/manual", job_response, methods=["POST"])
-    app.add_api_route("/api/jobs/incremental", job_response, methods=["POST"])
+    app.add_api_route("/api/jobs/incremental", incremental_response, methods=["POST"])
     app.add_api_route("/api/jobs/{job_id}/cancel", job_response, methods=["POST"])
     app.add_api_route("/api/jobs/{job_id}/retry", job_response, methods=["POST"])
     app.add_api_route("/api/jobs/{job_id}/events", events_response, methods=["GET"])
 
 
 def status_response():
-    return {"python": True, "chrome": True, "ffmpeg": True}
+    return {"python": True, "chrome": True, "ffmpeg": True, "library_loaded": False}
 
 
 def profiles_response():
@@ -93,6 +94,15 @@ def destination_response(request: Request):
 
 def job_response(request: Request):
     return secured(request, {"job_id": "job-1"})
+
+
+async def incremental_response(request: Request):
+    if request.headers.get("x-localdeck-token") != TOKEN:
+        return secured(request, {})
+    body = await request.json()
+    if body.get("confirmed") is not True:
+        return JSONResponse({"error": {"message": "Confirmação obrigatória"}}, status_code=422)
+    return {"job_id": "job-1"}
 
 
 def preview_response(request: Request):
