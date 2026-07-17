@@ -5,6 +5,7 @@ from threading import Event
 
 import pytest
 from mutagen.id3 import ID3
+from mutagen.mp3 import MP3
 from yt_dlp.utils import DownloadError
 
 from localdeck.media import (
@@ -62,28 +63,28 @@ def test_postprocessor_hook_raises_when_canceled(tmp_path):
         options["postprocessor_hooks"][0]({"status": "started"})
 
 
-def test_downloader_publishes_mp3_and_cleans_temporary_directory(tmp_path):
-    fake = FakeYdl(_write_mp3)
+def test_downloader_publishes_mp3_and_cleans_temporary_directory(tmp_path, mp3_factory):
+    fake = FakeYdl(_write_mp3(mp3_factory))
     result = MediaDownloader(fake).download(SONG, _profile(), tmp_path, lambda event: None, Event())
     assert result.name == "Artista - Faixa.mp3"
-    assert result.read_bytes().endswith(b"mp3")
+    assert round(MP3(result).info.bitrate / 1000) == 320
     assert ID3(result).getall("TXXX:LOCALDECK_ID")[0].text == ["song-1"]
     assert list(tmp_path.iterdir()) == [result]
 
 
-def test_downloader_never_overwrites_existing_file(tmp_path):
+def test_downloader_never_overwrites_existing_file(tmp_path, mp3_factory):
     existing = tmp_path / "Artista - Faixa.mp3"
     existing.write_bytes(b"original")
-    downloader = MediaDownloader(FakeYdl(_write_mp3))
+    downloader = MediaDownloader(FakeYdl(_write_mp3(mp3_factory)))
     result = downloader.download(SONG, _profile(), tmp_path, lambda event: None, Event())
     assert existing.read_bytes() == b"original"
     assert result.name == "Artista - Faixa [song1].mp3"
 
 
-def test_downloader_syncs_tagged_source_and_final_before_return(tmp_path, monkeypatch):
+def test_downloader_syncs_tagged_source_and_final_before_return(tmp_path, monkeypatch, mp3_factory):
     events = []
     _record_publish_order(monkeypatch, events)
-    MediaDownloader(FakeYdl(_write_mp3)).download(
+    MediaDownloader(FakeYdl(_write_mp3(mp3_factory))).download(
         SONG, _profile(), tmp_path, lambda event: None, Event()
     )
     assert events == ["file:source", "link", "file:final", "directory"]
@@ -139,9 +140,9 @@ def test_downloader_cancellation_cleans_partial_file(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_downloader_cancels_after_last_hook_without_publishing(tmp_path):
+def test_downloader_cancels_after_last_hook_without_publishing(tmp_path, mp3_factory):
     cancel = Event()
-    downloader = MediaDownloader(FakeYdl(_cancel_after_mp3(cancel)))
+    downloader = MediaDownloader(FakeYdl(_cancel_after_mp3(cancel, mp3_factory)))
     with pytest.raises(DownloadCanceled):
         _download(downloader, tmp_path, cancel)
     assert list(tmp_path.iterdir()) == []
@@ -180,9 +181,15 @@ class FakeYdl:
         self.action(self.options, urls)
 
 
-def _write_mp3(options, _urls):
-    output = Path(options["outtmpl"].replace("%(id)s.%(ext)s", "song-1.mp3"))
-    output.write_bytes(b"mp3")
+def _write_mp3(writer):
+    def action(options, _urls):
+        writer(_mp3_output(options))
+
+    return action
+
+
+def _mp3_output(options):
+    return Path(options["outtmpl"].replace("%(id)s.%(ext)s", "song-1.mp3"))
 
 
 def _write_partial_then_fail(options, _urls):
@@ -204,9 +211,9 @@ def _canceling_action(cancel):
     return action
 
 
-def _cancel_after_mp3(cancel):
-    def action(options, urls):
-        _write_mp3(options, urls)
+def _cancel_after_mp3(cancel, writer):
+    def action(options, _urls):
+        writer(_mp3_output(options))
         cancel.set()
 
     return action

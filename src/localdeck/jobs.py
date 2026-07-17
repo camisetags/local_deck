@@ -8,6 +8,7 @@ from threading import Event
 from uuid import uuid4
 
 from localdeck.history import History
+from localdeck.identity import read_localdeck_id
 from localdeck.media import DownloadCanceled, MediaDownloader
 from localdeck.models import ChromeProfile, JobItemState, ProgressEvent, Song
 from localdeck.provider_errors import (
@@ -227,11 +228,11 @@ class JobManager:
             return
         self._fail(job, item, error)
 
-    def _complete(self, job: _Job, item: JobItem, _path: Path) -> None:
+    def _complete(self, job: _Job, item: JobItem, path: Path) -> None:
         try:
             job.context.history.record(item.song.id)
         except OSError:
-            if item.song.id not in History(job.context.root).completed():
+            if not _matches_output(path, job.context.root, item.song.id):
                 raise
         self._set_state(job, item, JobItemState.COMPLETED)
 
@@ -285,3 +286,13 @@ class JobManager:
             return await asyncio.wait_for(queue.get(), self._heartbeat_seconds)
         except TimeoutError:
             return None
+
+
+def _matches_output(path: Path, root: Path, song_id: str) -> bool:
+    try:
+        resolved = path.resolve(strict=True)
+    except OSError:
+        return False
+    if path.is_symlink() or resolved.parent != root.resolve():
+        return False
+    return read_localdeck_id(resolved) == song_id

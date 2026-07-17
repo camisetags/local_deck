@@ -6,7 +6,8 @@ from pathlib import Path
 from threading import Event, Lock
 
 import pytest
-from mutagen.id3 import ID3, TXXX
+from mutagen.id3 import APIC, ID3, TXXX
+from mutagen.mp3 import MP3
 from yt_dlp.utils import DownloadError
 
 from localdeck.history import History
@@ -95,12 +96,18 @@ class ReceiptFailingHistory:
 
 
 class TaggedDownloader(FakeDownloader):
+    def __init__(self, writer, song_id="published"):
+        super().__init__()
+        self.writer, self.song_id = writer, song_id
+
     def _finish(self, item, root) -> Path:
         path = root / f"{item.id}.mp3"
-        tags = ID3()
-        tags.add(TXXX(encoding=3, desc="LOCALDECK_ID", text=[item.id]))
-        tags.save(path)
-        return path
+        return self.writer(path, self.song_id)
+
+
+class MissingPathDownloader(FakeDownloader):
+    def _finish(self, item, root) -> Path:
+        return root / f"missing-{item.id}.mp3"
 
 
 @pytest.fixture
@@ -173,14 +180,48 @@ async def test_cancel_after_path_does_not_hide_receipt_failure(context):
 
 
 @pytest.mark.asyncio
-async def test_tagged_path_recovers_receipt_failure_without_retry(context):
+async def test_tagged_path_recovers_receipt_failure_without_retry(context, mp3_factory):
     failed = DownloadContext(context.profile, context.root, ReceiptFailingHistory())
-    manager = JobManager(TaggedDownloader())
+    manager = JobManager(TaggedDownloader(mp3_factory))
     snapshot = await manager.wait(await manager.start([song("published")], failed))
     assert states(snapshot) == ["completed"]
     assert History(context.root).completed() == {"published"}
-    with pytest.raises(ValueError, match="não possui falhas"):
-        await manager.retry_failed(snapshot.id)
+    _assert_preserved_mp3(context.root / "published.mp3")
+    await _assert_no_failed_retry(manager, snapshot.id)
+
+
+@pytest.mark.asyncio
+async def test_old_matching_mp3_cannot_recover_new_raw_path(context, mp3_factory):
+    mp3_factory(context.root / "old.mp3", "published")
+    failed = DownloadContext(context.profile, context.root, ReceiptFailingHistory())
+    manager = JobManager(FakeDownloader())
+    snapshot = await manager.wait(await manager.start([song("published")], failed))
+    assert states(snapshot) == ["failed"]
+
+
+@pytest.mark.asyncio
+async def test_id3_only_returned_path_cannot_recover_receipt_failure(context):
+    failed = DownloadContext(context.profile, context.root, ReceiptFailingHistory())
+    manager = JobManager(TaggedDownloader(_write_id3_only))
+    snapshot = await manager.wait(await manager.start([song("published")], failed))
+    assert states(snapshot) == ["failed"]
+
+
+@pytest.mark.asyncio
+async def test_wrong_id_returned_path_cannot_recover_receipt_failure(context, mp3_factory):
+    failed = DownloadContext(context.profile, context.root, ReceiptFailingHistory())
+    manager = JobManager(TaggedDownloader(mp3_factory, "other"))
+    snapshot = await manager.wait(await manager.start([song("published")], failed))
+    assert states(snapshot) == ["failed"]
+
+
+@pytest.mark.asyncio
+async def test_missing_returned_path_cannot_use_other_matching_mp3(context, mp3_factory):
+    mp3_factory(context.root / "old.mp3", "published")
+    failed = DownloadContext(context.profile, context.root, ReceiptFailingHistory())
+    manager = JobManager(MissingPathDownloader())
+    snapshot = await manager.wait(await manager.start([song("published")], failed))
+    assert states(snapshot) == ["failed"]
 
 
 @pytest.mark.asyncio
@@ -322,6 +363,11 @@ async def assert_retry_rejected(manager, job_id) -> None:
         await manager.retry_failed(job_id)
 
 
+async def _assert_no_failed_retry(manager, job_id) -> None:
+    with pytest.raises(ValueError, match="não possui falhas"):
+        await manager.retry_failed(job_id)
+
+
 async def started_job(manager, downloader, context) -> str:
     job_id = await manager.start([song("active")], context)
     assert await _wait_thread_event(downloader.started)
@@ -372,3 +418,20 @@ def _receipt_symlink(root):
 def _assert_history_after_unlink(history, link):
     link.unlink()
     assert history.completed() == {"kept"}
+
+
+def _write_id3_only(path, song_id):
+    tags = ID3()
+    tags.add(TXXX(encoding=3, desc="LOCALDECK_ID", text=[song_id]))
+    tags.save(path)
+    return path
+
+
+def _assert_preserved_mp3(path):
+    audio, tags = MP3(path), ID3(path)
+    assert round(audio.info.bitrate / 1000) == 320
+    assert tags["TIT2"].text == ["Fixture title"]
+    assert tags["TPE1"].text == ["Fixture artist"]
+    assert tags["TALB"].text == ["Fixture album"]
+    assert any(isinstance(frame, APIC) for frame in tags.values())
+    assert tags.getall("TXXX:LOCALDECK_ID")[0].text == ["published"]

@@ -91,8 +91,8 @@ def test_history_does_not_read_file_symlink_outside_destination(tmp_path):
     assert History(root).completed() == set()
 
 
-def test_history_recovers_ids_from_tagged_mp3_and_ignores_foreign_files(tmp_path):
-    _tagged_mp3(tmp_path / "owned.mp3", "owned")
+def test_history_recovers_ids_from_tagged_mp3_and_ignores_foreign_files(tmp_path, mp3_factory):
+    mp3_factory(tmp_path / "owned.mp3", "owned")
     (tmp_path / "foreign.mp3").write_bytes(b"not an mp3")
     (tmp_path / "notes.txt").write_text("LOCALDECK_ID=forged")
     assert History(tmp_path).completed() == {"owned"}
@@ -100,12 +100,17 @@ def test_history_recovers_ids_from_tagged_mp3_and_ignores_foreign_files(tmp_path
     assert incremental_candidates(songs, History(tmp_path).completed()) == []
 
 
-def test_history_uses_tagged_mp3_when_metadata_is_unsafe(tmp_path):
-    _tagged_mp3(tmp_path / "owned.mp3", "owned")
+def test_history_uses_tagged_mp3_when_metadata_is_unsafe(tmp_path, mp3_factory):
+    mp3_factory(tmp_path / "owned.mp3", "owned")
     outside = tmp_path / "outside"
     outside.mkdir()
     (tmp_path / ".localdeck").symlink_to(outside, target_is_directory=True)
     assert History(tmp_path).completed() == {"owned"}
+
+
+def test_history_rejects_id3_only_tag(tmp_path):
+    _tagged_mp3(tmp_path / "id3-only.mp3", "forged")
+    assert History(tmp_path).completed() == set()
 
 
 def _fail_history_replace(monkeypatch):
