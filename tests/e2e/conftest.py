@@ -60,12 +60,19 @@ class FakeJobs:
         self.cancel_calls = 0
         self.block_cancel = self.terminal_on_cancel = self.cancel_error = False
         self._init_start_state()
+        self._init_retry_state()
 
     def _init_start_state(self):
         self.start_calls = 0
         self.start_started = threading.Event()
         self.release_start = threading.Event()
         self.block_start = False
+
+    def _init_retry_state(self):
+        self.retry_calls = 0
+        self.retry_started = threading.Event()
+        self.release_retry = threading.Event()
+        self.block_retry = self.retry_error = False
 
     async def start(self, _songs, _context):
         self.start_calls += 1
@@ -83,10 +90,19 @@ class FakeJobs:
             raise ValueError("cancel rejected")
 
     async def retry_failed(self, _job_id):
-        return "job-1"
+        self.retry_calls += 1
+        self.retry_started.set()
+        if self.block_retry:
+            await asyncio.to_thread(self.release_retry.wait, 1)
+        return self._retry_result()
+
+    def _retry_result(self):
+        if self.retry_error:
+            raise ValueError("retry rejected")
+        return "job-retry"
 
     def snapshot(self, job_id):
-        if job_id != "job-1":
+        if job_id not in {"job-1", "job-retry"}:
             raise KeyError(job_id)
         return None
 

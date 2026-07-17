@@ -170,9 +170,14 @@ async function cancelJob() {
 }
 
 async function retryFailures() {
+  return startOnce(retryFailedJob);
+}
+
+async function retryFailedJob() {
   const id = getState().job?.id;
+  const items = jobFailures();
   const result = await api(`/api/jobs/${id}/retry`, post());
-  watchJob(result.job_id, jobFailures());
+  watchJob(result.job_id, items);
 }
 
 function jobFailures() {

@@ -159,11 +159,12 @@ function renderSummary(state) {
   byId("summary").hidden = !summary.visible;
   byId("summary-title").textContent = summary.title;
   byId("summary-copy").textContent = summary.copy;
-  renderRetry(summary.failures);
+  renderRetry(summary.failures, state.starting);
 }
 
-function renderRetry(count) {
+function renderRetry(count, starting) {
   byId("retry-failures").hidden = count === 0;
+  byId("retry-failures").disabled = starting;
   byId("retry-failures").textContent = `Repetir ${count} ${count === 1 ? "falha" : "falhas"}`;
 }
 

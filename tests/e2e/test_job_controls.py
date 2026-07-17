@@ -79,6 +79,17 @@ class FailedThenEmpty:
         route.fulfill(body=body, content_type="text/event-stream")
 
 
+class FailedThenServer:
+    def __init__(self):
+        self.calls = 0
+
+    def __call__(self, route):
+        self.calls += 1
+        if self.calls > 1:
+            return route.fallback()
+        failed_event(route)
+
+
 class PreviewAfterTerminal:
     def __init__(self):
         self.calls = 0
@@ -183,6 +194,29 @@ def confirm_sync(page, url):
     page.get_by_role("button", name="Confirmar 1 download").click()
 
 
+def start_pending_retry(page, jobs):
+    button = page.get_by_role("button", name="Repetir 1 falha")
+    button.dispatch_event("click")
+    assert jobs.retry_started.wait(1)
+    expect(button).to_be_disabled()
+
+
+def assert_retry_admission(page, jobs):
+    page.get_by_role("button", name="Repetir 1 falha").dispatch_event("click")
+    page.get_by_role("button", name="Baixar 1 selecionada").dispatch_event("click")
+    page.get_by_role("button", name="Sincronizar novas").dispatch_event("click")
+    page.wait_for_timeout(100)
+    assert (jobs.retry_calls, jobs.start_calls) == (1, 1)
+    expect(page.get_by_role("alert")).to_be_hidden()
+
+
+def prepare_pending_retry(page, url, jobs):
+    jobs.block_retry = True
+    page.route("**/api/jobs/*/events", FailedThenServer())
+    start_after_dark(page, url)
+    start_pending_retry(page, jobs)
+
+
 @pytest.mark.parametrize("code,expected", ERROR_COPY)
 def test_error_codes_render_stable_actionable_copy(page, localdeck_server, code, expected):
     page.route("**/api/library/load", error_route(code))
@@ -212,6 +246,23 @@ def test_failed_track_can_be_retried(page, localdeck_server):
     screenshot(page, "task9-summary.png")
     page.get_by_role("button", name="Repetir 1 falha").click()
     expect(page.get_by_text("1 música na fila")).to_be_visible()
+
+
+def test_pending_retry_admits_no_other_start(page, localdeck_server, fake_services):
+    jobs = fake_services.jobs
+    prepare_pending_retry(page, localdeck_server, jobs)
+    assert_retry_admission(page, jobs)
+    jobs.release_retry.set()
+    expect(page.get_by_role("heading", name="Transferência em andamento")).to_be_visible()
+
+
+def test_failed_retry_releases_start_gate(page, localdeck_server, fake_services):
+    fake_services.jobs.retry_error = True
+    prepare_pending_retry(page, localdeck_server, fake_services.jobs)
+    fake_services.jobs.release_retry.set()
+    expect(page.get_by_role("alert")).to_be_visible()
+    expect(page.get_by_role("button", name="Repetir 1 falha")).to_be_enabled()
+    expect(page.get_by_role("button", name="Baixar 1 selecionada")).to_be_enabled()
 
 
 def test_active_job_disables_and_guards_start_actions(page, localdeck_server, fake_services):
