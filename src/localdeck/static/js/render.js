@@ -198,8 +198,7 @@ function statusCopy(status) {
   if (!status.python) return "Use Python 3.11 ou mais recente";
   if (!status.chrome) return "Abra o Chrome para acessar suas curtidas";
   if (!status.ffmpeg) return "Instale o FFmpeg para liberar downloads";
-  if (!status.node) return "Instale o Node.js 22 ou mais recente";
-  return "Sistema pronto";
+  return status.node ? "Sistema pronto" : "Instale o Node.js 22 ou mais recente";
 }
 
 function renderStatus(state) {
