@@ -128,7 +128,8 @@ function totals(items) {
   const completed = total(items, "completed", "concluída", "concluídas");
   const failed = total(items, "failed", "falha", "falhas");
   const canceled = total(items, "canceled", "cancelada", "canceladas");
-  return `${completed} · ${failed} · ${canceled}`;
+  const skipped = total(items, "skipped", "ignorada", "ignoradas");
+  return `${completed} · ${failed} · ${canceled} · ${skipped}`;
 }
 
 function summaryTitle(notice, items) {

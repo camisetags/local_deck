@@ -119,11 +119,21 @@ async function confirmIncremental(event) {
   watchJob(result.job_id, previewSongs(getState().preview));
 }
 
+function cancelState(job, requested) {
+  return job && !job.terminal ? {...job, cancelRequested: requested} : job;
+}
+
+function rollbackCancel(id) {
+  const current = getState().job;
+  if (current?.id === id && !current.terminal) set({job: cancelState(current, false)});
+}
+
 async function cancelJob() {
   const job = getState().job;
-  if (!job || job.cancelRequested) return;
-  await api(`/api/jobs/${job.id}/cancel`, post());
-  set({job: {...job, cancelRequested: true}});
+  if (!job || job.cancelRequested || job.terminal) return;
+  set({job: cancelState(job, true)});
+  try { await api(`/api/jobs/${job.id}/cancel`, post());
+  } catch (error) { rollbackCancel(job.id); throw error; }
 }
 
 async function retryFailures() {

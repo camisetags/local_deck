@@ -56,12 +56,20 @@ class FakeDestinations:
 class FakeJobs:
     def __init__(self):
         self.canceled = threading.Event()
+        self.release_cancel = threading.Event()
+        self.cancel_calls = 0
+        self.block_cancel = self.terminal_on_cancel = self.cancel_error = False
 
     async def start(self, _songs, _context):
         return "job-1"
 
     def cancel(self, _job_id):
+        self.cancel_calls += 1
         self.canceled.set()
+        if self.block_cancel:
+            self.release_cancel.wait(timeout=1)
+        if self.cancel_error:
+            raise ValueError("cancel rejected")
 
     async def retry_failed(self, _job_id):
         return "job-1"
@@ -75,14 +83,23 @@ class FakeJobs:
         yield event_payload(job_id)
         for _ in range(100):
             if self.canceled.is_set():
-                yield event_payload(job_id)
+                yield self.cancel_payload(job_id)
                 return
             await asyncio.sleep(0.01)
+
+    def cancel_payload(self, job_id):
+        return terminal_event_payload(job_id) if self.terminal_on_cancel else event_payload(job_id)
 
 
 def event_payload(job_id):
     item = {"song": asdict(SONGS[0]), "state": "active", "progress": {"percent": 42.5}}
     snapshot = {"id": job_id, "items": [item], "terminal": False}
+    return f"data: {json.dumps(snapshot)}\n\n"
+
+
+def terminal_event_payload(job_id):
+    item = {"song": asdict(SONGS[0]), "state": "canceled", "progress": None}
+    snapshot = {"id": job_id, "items": [item], "terminal": True}
     return f"data: {json.dumps(snapshot)}\n\n"
 
 

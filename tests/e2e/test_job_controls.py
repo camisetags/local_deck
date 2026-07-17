@@ -51,6 +51,20 @@ def failed_event(route):
     route.fulfill(body=body, content_type="text/event-stream")
 
 
+def terminal_payload(states):
+    song = {"id": "after-dark", "title": "After Dark", "artist": "Mr.Kitty"}
+    items = [{"song": song, "state": state} for state in states]
+    return {"id": "job-1", "items": items, "terminal": True}
+
+
+def terminal_event(states):
+    def handler(route):
+        body = f"data: {json.dumps(terminal_payload(states))}\n\n"
+        route.fulfill(body=body, content_type="text/event-stream")
+
+    return handler
+
+
 class FailedThenEmpty:
     def __init__(self):
         self.calls = 0
@@ -72,6 +86,25 @@ def watch_cancels(page):
 
 def request_cancel(page):
     page.get_by_role("button", name="Cancelar").click()
+    page.wait_for_timeout(100)
+
+
+def pending_jobs(services, terminal=False, error=False):
+    jobs = services.jobs
+    jobs.block_cancel, jobs.terminal_on_cancel = True, terminal
+    jobs.cancel_error = error
+    return jobs
+
+
+def activate_cancel_twice(page):
+    button = page.get_by_role("button", name="Cancelar")
+    button.dispatch_event("click")
+    button.dispatch_event("click")
+    page.wait_for_timeout(50)
+
+
+def release_cancel(page, jobs):
+    jobs.release_cancel.set()
     page.wait_for_timeout(100)
 
 
@@ -113,6 +146,41 @@ def test_failed_track_can_be_retried(page, localdeck_server):
     screenshot(page, "task9-summary.png")
     page.get_by_role("button", name="Repetir 1 falha").click()
     expect(page.get_by_text("1 música na fila")).to_be_visible()
+
+
+@pytest.mark.parametrize(
+    "states,expected", [(["skipped"], "1 ignorada"), (["skipped"] * 2, "2 ignoradas")]
+)
+def test_terminal_summary_counts_skipped_tracks(page, localdeck_server, states, expected):
+    page.route("**/api/jobs/*/events", terminal_event(states))
+    start_after_dark(page, localdeck_server)
+    expect(page.locator("#summary-copy")).to_contain_text(expected)
+
+
+def test_two_cancel_activations_send_one_post(page, localdeck_server, fake_services):
+    jobs = pending_jobs(fake_services)
+    start_after_dark(page, localdeck_server)
+    activate_cancel_twice(page)
+    assert jobs.cancel_calls == 1
+    jobs.release_cancel.set()
+
+
+def test_terminal_snapshot_survives_cancel_response(page, localdeck_server, fake_services):
+    jobs = pending_jobs(fake_services, terminal=True)
+    start_after_dark(page, localdeck_server)
+    page.get_by_role("button", name="Cancelar").dispatch_event("click")
+    expect(page.get_by_role("heading", name="Transferência encerrada")).to_be_visible()
+    release_cancel(page, jobs)
+    expect(page.get_by_role("heading", name="Transferência encerrada")).to_be_visible()
+
+
+def test_cancel_error_rolls_back_current_nonterminal_job(page, localdeck_server, fake_services):
+    jobs = pending_jobs(fake_services, error=True)
+    start_after_dark(page, localdeck_server)
+    page.get_by_role("button", name="Cancelar").dispatch_event("click")
+    release_cancel(page, jobs)
+    expect(page.get_by_role("heading", name="Transferência em andamento")).to_be_visible()
+    expect(page.get_by_role("button", name="Cancelar")).to_be_enabled()
 
 
 def test_cancel_request_survives_nonterminal_snapshot(page, localdeck_server):

@@ -9,6 +9,7 @@ ROOT = Path(__file__).parents[2]
 VISUALS = ROOT / ".superpowers/sdd/screenshots"
 CANONICAL_COLORS = {"#e9edf5", "#f9fbff", "#284ef5", "#ff693d", "#0b1535", "#a8ffdc"}
 COLOR_FUNCTION = re.compile(r"\b(?:rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch)\(")
+FAILED_SUMMARY = "0 concluídas · 1 falha · 0 canceladas · 0 ignoradas"
 
 
 def load_library(page, localdeck_server):
@@ -158,7 +159,7 @@ def test_failure_shows_retry_and_summary(page, localdeck_server):
     page.route("**/api/jobs/*/events", failed_events)
     start_after_dark(page, localdeck_server)
     expect(page.get_by_role("button", name="Repetir 1 falha")).to_be_visible()
-    expect(page.locator("#summary-copy")).to_have_text("0 concluídas · 1 falha · 0 canceladas")
+    expect(page.locator("#summary-copy")).to_have_text(FAILED_SUMMARY)
     expect(page.get_by_text("Falhou", exact=True)).to_be_visible()
     screenshot(page, "localdeck-retry-summary.png")
 
