@@ -26,9 +26,13 @@ def load_library(page, url):
     page.get_by_role("button", name="Carregar minhas curtidas").click()
 
 
-def start_after_dark(page, url):
+def prepare_after_dark(page, url):
     load_library(page, url)
     page.get_by_role("checkbox", name="Selecionar After Dark").check()
+
+
+def start_after_dark(page, url):
+    prepare_after_dark(page, url)
     page.get_by_role("button", name="Baixar 1 selecionada").click()
 
 
@@ -75,11 +79,44 @@ class FailedThenEmpty:
         route.fulfill(body=body, content_type="text/event-stream")
 
 
+class PreviewAfterTerminal:
+    def __init__(self):
+        self.calls = 0
+
+    def __call__(self, route):
+        self.calls += 1
+        ids = ["after-dark", "midnight-city"] if self.calls == 1 else ["midnight-city"]
+        route.fulfill(json={"count": len(ids), "ids": ids})
+
+
+class EmptyIncremental:
+    def __init__(self):
+        self.synced = False
+        self.preview_calls = 0
+
+    def preview(self, route):
+        self.preview_calls += 1
+        ids = [] if self.synced else ["after-dark"]
+        route.fulfill(json={"count": len(ids), "ids": ids})
+
+    def start(self, route):
+        self.synced = True
+        route.fulfill(json={"job_id": None})
+
+
 def watch_cancels(page):
     requests = []
     page.on(
         "request",
         lambda request: requests.append(request.url) if "/cancel" in request.url else None,
+    )
+    return requests
+
+
+def watch_requests(page, marker):
+    requests = []
+    page.on(
+        "request", lambda request: requests.append(request.url) if marker in request.url else None
     )
     return requests
 
@@ -117,6 +154,35 @@ def assert_cancel_state(page, requests):
     assert len(requests) == 1
 
 
+def assert_start_actions_disabled(page):
+    expect(page.get_by_role("button", name="Baixar 1 selecionada")).to_be_disabled()
+    expect(page.get_by_role("button", name="Sincronizar novas")).to_be_disabled()
+
+
+def activate_download_twice(page, jobs):
+    button = page.get_by_role("button", name="Baixar 1 selecionada")
+    button.dispatch_event("click")
+    assert jobs.start_started.wait(1)
+    button.dispatch_event("click")
+    page.wait_for_timeout(100)
+
+
+def release_start(page, jobs):
+    jobs.release_start.set()
+    page.wait_for_timeout(100)
+
+
+def route_empty_incremental(page, flow):
+    page.route("**/api/jobs/incremental/preview", flow.preview)
+    page.route("**/api/jobs/incremental", flow.start)
+
+
+def confirm_sync(page, url):
+    load_library(page, url)
+    page.get_by_role("button", name="Sincronizar novas").click()
+    page.get_by_role("button", name="Confirmar 1 download").click()
+
+
 @pytest.mark.parametrize("code,expected", ERROR_COPY)
 def test_error_codes_render_stable_actionable_copy(page, localdeck_server, code, expected):
     page.route("**/api/library/load", error_route(code))
@@ -146,6 +212,41 @@ def test_failed_track_can_be_retried(page, localdeck_server):
     screenshot(page, "task9-summary.png")
     page.get_by_role("button", name="Repetir 1 falha").click()
     expect(page.get_by_text("1 música na fila")).to_be_visible()
+
+
+def test_active_job_disables_and_guards_start_actions(page, localdeck_server, fake_services):
+    start_after_dark(page, localdeck_server)
+    assert_start_actions_disabled(page)
+    page.get_by_role("button", name="Baixar 1 selecionada").dispatch_event("click")
+    page.get_by_role("button", name="Sincronizar novas").dispatch_event("click")
+    assert fake_services.jobs.start_calls == 1
+
+
+def test_pending_manual_start_rejects_second_activation(page, localdeck_server, fake_services):
+    jobs = fake_services.jobs
+    jobs.block_start = True
+    prepare_after_dark(page, localdeck_server)
+    activate_download_twice(page, jobs)
+    assert jobs.start_calls == 1
+    release_start(page, jobs)
+
+
+def test_terminal_job_refreshes_preview_and_downloaded_badge(page, localdeck_server):
+    preview = PreviewAfterTerminal()
+    page.route("**/api/jobs/incremental/preview", preview)
+    page.route("**/api/jobs/*/events", terminal_event(["completed"]))
+    start_after_dark(page, localdeck_server)
+    expect(page.locator("tr[data-song-id='after-dark']")).to_contain_text("Baixada")
+    assert preview.calls == 2
+
+
+def test_null_incremental_job_refreshes_preview_without_opening_events(page, localdeck_server):
+    flow = EmptyIncremental()
+    events = watch_requests(page, "/events")
+    route_empty_incremental(page, flow)
+    confirm_sync(page, localdeck_server)
+    expect(page.get_by_role("heading", name="Sua pasta já está sincronizada")).to_be_visible()
+    assert (flow.preview_calls, events) == (2, [])
 
 
 @pytest.mark.parametrize(

@@ -70,11 +70,20 @@ class JobManager:
     def __init__(self, downloader=None, heartbeat_seconds: float = 15.0) -> None:
         self._downloader = downloader or MediaDownloader()
         self._jobs: dict[str, _Job] = {}
+        self._admission = asyncio.Lock()
         self._serial = asyncio.Lock()
         self._heartbeat_seconds = heartbeat_seconds
 
     async def start(self, songs: list[Song], context: DownloadContext) -> str:
-        job = self._create_job(songs, context)
+        async with self._admission:
+            self._ensure_idle()
+            return self._register(self._create_job(songs, context))
+
+    def _ensure_idle(self) -> None:
+        if any(not job.done.is_set() for job in self._jobs.values()):
+            raise ValueError("já existe um job em andamento")
+
+    def _register(self, job: _Job) -> str:
         self._jobs[job.id] = job
         job.task = asyncio.create_task(self._run(job))
         return job.id
@@ -193,13 +202,16 @@ class JobManager:
         return queue
 
     async def events(self, job_id: str) -> AsyncIterator[str]:
-        job = self._jobs[job_id]
-        queue = self._subscribe(job)
+        job, queue = self._job_subscription(job_id)
         try:
             async for event in self._stream(job, queue):
                 yield event
         finally:
             job.subscribers.discard(queue)
+
+    def _job_subscription(self, job_id: str):
+        job = self._jobs[job_id]
+        return job, self._subscribe(job)
 
     async def _stream(self, job, queue) -> AsyncIterator[str]:
         snapshot = self.snapshot(job.id)

@@ -59,20 +59,38 @@ function streamFailure(stream) {
 }
 
 function receiveJob(job) {
+  const previous = getState().job;
   const requested = getState().job?.cancelRequested && !job.terminal;
   set({job: requested ? {...job, cancelRequested: true} : job});
+  if (job.terminal && !previous?.terminal) void run(refreshActivePreview);
 }
 
 function watchJob(jobId, items) {
-  set({job: queued(jobId, items), notice: null});
+  set({job: queued(jobId, items), notice: null, preview: null});
   return jobEvents(jobId, receiveJob, streamFailure);
 }
 
-async function startManual() {
+function jobBusy() {
+  const {job, starting} = getState();
+  return starting || Boolean(job && !job.terminal);
+}
+
+async function startOnce(action) {
+  if (jobBusy()) return;
+  set({starting: true});
+  try { await action();
+  } finally { set({starting: false}); }
+}
+
+async function createManualJob() {
   const items = selectedSongs();
   const destination = await activeDestination();
   const result = await api("/api/jobs/manual", post({...destination, ids: items.map((item) => item.id)}));
   watchJob(result.job_id, items);
+}
+
+async function startManual() {
+  return startOnce(createManualJob);
 }
 
 function previewSongs(preview) {
@@ -85,6 +103,10 @@ async function refreshPreview(destination) {
   const downloaded = new Set(getState().songs.filter((song) => !pending.has(song.id)).map((song) => song.id));
   set({preview, downloaded});
   return preview;
+}
+
+async function refreshActivePreview() {
+  await refreshPreview(await activeDestination());
 }
 
 function syncCopy(count) {
@@ -106,6 +128,7 @@ function showSyncDialog(count) {
 }
 
 async function previewIncremental() {
+  if (jobBusy()) return;
   const destination = await activeDestination();
   const preview = getState().preview || await refreshPreview(destination);
   showSyncDialog(preview.count);
@@ -114,9 +137,19 @@ async function previewIncremental() {
 async function confirmIncremental(event) {
   event.preventDefault();
   byId("sync-dialog").close();
+  return startOnce(startIncremental);
+}
+
+async function startIncremental() {
   const body = {...await activeDestination(), confirmed: true};
   const result = await api("/api/jobs/incremental", post(body));
+  if (!result.job_id) return finishEmptyIncremental();
   watchJob(result.job_id, previewSongs(getState().preview));
+}
+
+async function finishEmptyIncremental() {
+  await refreshActivePreview();
+  showSyncDialog(0);
 }
 
 function cancelState(job, requested) {

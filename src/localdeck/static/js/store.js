@@ -1,6 +1,7 @@
 const state = {
   profile: null, destination: null, songs: [], selection: new Set(), downloaded: new Set(),
-  preview: null, job: null, notice: null, query: "", filter: "all", status: null, error: null,
+  preview: null, job: null, starting: false, notice: null, query: "", filter: "all",
+  status: null, error: null,
 };
 const listeners = new Set();
 

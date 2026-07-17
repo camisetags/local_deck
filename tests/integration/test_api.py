@@ -134,6 +134,10 @@ def error_result(disk, track):
     return codes, "secret" in disk.text + track.text
 
 
+def job_error(response):
+    return response.status_code, response.json()["error"]["code"]
+
+
 async def disk_failure(services, root):
     services.state = RuntimeState(services.profiles()[0], [SONGS[0]])
     services.jobs = JobManager(NoSpaceDownloader())
@@ -219,6 +223,15 @@ def test_empty_incremental_starts_no_job(client, auth_headers, services):
     body = {"destination_id": "destination", "confirmed": True}
     response = post_incremental(client, auth_headers, body)
     assert (response.json(), services.jobs.started) == ({"job_id": None}, [])
+
+
+def test_active_job_rejection_is_stable_for_both_start_endpoints(client, auth_headers, services):
+    services.state = RuntimeState(services.profiles()[0], SONGS)
+    services.jobs.error = ValueError("private active job detail")
+    manual = post_manual(client, auth_headers)
+    body = {"destination_id": "destination", "confirmed": True}
+    incremental = post_incremental(client, auth_headers, body)
+    assert {job_error(r) for r in (manual, incremental)} == {(409, "invalid_job_state")}
 
 
 def test_cancel_retry_and_events_delegate_to_job_manager(client, auth_headers, services):

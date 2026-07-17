@@ -78,12 +78,21 @@ function prerequisitesReady(status) {
   return ["python", "chrome", "ffmpeg"].every((name) => status?.[name] === true);
 }
 
+function jobBusy(state) {
+  return state.starting || Boolean(state.job && !state.job.terminal);
+}
+
 function renderDeck(state) {
   const count = state.selection.size;
   byId("selection-count").textContent = String(count).padStart(2, "0");
+  renderStartActions(state, count);
+}
+
+function renderStartActions(state, count) {
+  const busy = jobBusy(state);
   byId("download-selected").textContent = downloadLabel(count);
-  byId("download-selected").disabled = count === 0 || !prerequisitesReady(state.status);
-  byId("sync-new").disabled = state.songs.length === 0 || !prerequisitesReady(state.status);
+  byId("download-selected").disabled = busy || count === 0 || !prerequisitesReady(state.status);
+  byId("sync-new").disabled = busy || state.songs.length === 0 || !prerequisitesReady(state.status);
 }
 
 function itemText(item) {

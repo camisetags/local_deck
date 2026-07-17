@@ -59,8 +59,19 @@ class FakeJobs:
         self.release_cancel = threading.Event()
         self.cancel_calls = 0
         self.block_cancel = self.terminal_on_cancel = self.cancel_error = False
+        self._init_start_state()
+
+    def _init_start_state(self):
+        self.start_calls = 0
+        self.start_started = threading.Event()
+        self.release_start = threading.Event()
+        self.block_start = False
 
     async def start(self, _songs, _context):
+        self.start_calls += 1
+        self.start_started.set()
+        if self.block_start:
+            await asyncio.to_thread(self.release_start.wait, 1)
         return "job-1"
 
     def cancel(self, _job_id):
