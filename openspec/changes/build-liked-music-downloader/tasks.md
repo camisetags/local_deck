@@ -827,7 +827,7 @@ git commit -m "feat: build catalog-first LocalDeck interface"
 - Consumes: `JobSnapshot`, códigos de erro e ações da tarefa 8.
 - Produces: layout vertical em desktop, régua horizontal em narrow viewport e controles completos por teclado.
 
-- [ ] 9.1 Escrever testes que falham para teclado, contraste estrutural e movimento reduzido
+- [x] 9.1 Escrever testes que falham para teclado, contraste estrutural e movimento reduzido
 
 ```python
 def test_reduced_motion_disables_playhead_transition(page, localdeck_server):
@@ -839,7 +839,7 @@ def test_reduced_motion_disables_playhead_transition(page, localdeck_server):
 
 Adicionar teste que pressiona `Tab` até `Baixar selecionadas`, confirma foco visível por `outlineWidth != "0px"` e verifica que todos os checkboxes têm nome acessível.
 
-- [ ] 9.2 Implementar breakpoint por conteúdo e preferência de movimento
+- [x] 9.2 Implementar breakpoint por conteúdo e preferência de movimento
 
 ```css
 @media (max-width: 760px) {
@@ -853,7 +853,7 @@ Adicionar teste que pressiona `Tab` até `Baixar selecionadas`, confirma foco vi
 }
 ```
 
-- [ ] 9.3 Escrever e satisfazer testes de falha, cancelamento e retry
+- [x] 9.3 Escrever e satisfazer testes de falha, cancelamento e retry
 
 ```python
 def test_failed_track_can_be_retried(page, server_with_failed_job):
@@ -864,7 +864,7 @@ def test_failed_track_can_be_retried(page, server_with_failed_job):
 
 Mensagens esperadas: sessão → “Entre novamente no YouTube Music pelo Chrome”; disco → “Libere espaço na pasta escolhida”; indisponível → “Esta faixa não está disponível para download”.
 
-- [ ] 9.4 Rodar matriz visual e de interação
+- [x] 9.4 Rodar matriz visual e de interação
 
 Run:
 
@@ -876,7 +876,7 @@ Run:
 
 Expected: PASS em viewport `1440x900` e `390x844`, sem rolagem horizontal e com todos os controles alcançáveis por teclado.
 
-- [ ] 9.5 Fazer crítica visual por screenshots e commitar
+- [x] 9.5 Fazer crítica visual por screenshots e commitar
 
 Capturar desktop, mobile, fila ativa, erro e resumo em `tests/e2e/screenshots/`; comparar com `design.md` e remover qualquer decoração que não comunique fonte, destino, progresso ou estado.
 
