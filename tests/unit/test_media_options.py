@@ -35,6 +35,18 @@ def test_download_options_request_mp3_320_with_tags(tmp_path):
     assert {"FFmpegMetadata", "EmbedThumbnail"} <= processors.keys()
 
 
+def test_download_options_enable_node_challenge_solver(tmp_path):
+    options = build_options(_profile(), tmp_path, lambda event: None, Event())
+    assert options["js_runtimes"] == {"node": {}}
+
+
+def test_download_options_do_not_share_node_runtime_config(tmp_path):
+    first = build_options(_profile(), tmp_path, lambda event: None, Event())
+    first["js_runtimes"]["node"]["path"] = "/mutated"
+    second = build_options(_profile(), tmp_path, lambda event: None, Event())
+    assert second["js_runtimes"] == {"node": {}}
+
+
 def test_progress_is_normalized_from_download_bytes():
     event = normalize_progress(DOWNLOAD_PROGRESS)
     assert (event.song_id, event.phase, event.percent) == ("song-1", "downloading", 25.0)

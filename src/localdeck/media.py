@@ -72,6 +72,7 @@ def _cancel_hook(cancel: Event) -> YtDlpHook:
 
 def build_options(profile, temp, callback, cancel) -> dict[str, Any]:
     options = {**BASE_OPTIONS, "outtmpl": str(temp / "%(id)s.%(ext)s")}
+    options["js_runtimes"] = {"node": {}}
     options["cookiesfrombrowser"] = ("chrome", str(profile.path), None, None)
     options["progress_hooks"] = [_progress_hook(callback, cancel)]
     options["postprocessor_hooks"] = [_cancel_hook(cancel)]
