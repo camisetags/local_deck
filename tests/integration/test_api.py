@@ -242,20 +242,32 @@ async def pending_event(stream):
     return task
 
 
+async def post_cancel(caller, headers, job_id):
+    request = caller.post(f"/api/jobs/{job_id}/cancel", headers=headers)
+    return await asyncio.wait_for(request, 2)
+
+
 async def post_cancel_twice(app, headers, job_id):
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url=LOCAL_ORIGIN) as caller:
-        first = await asyncio.wait_for(caller.post(f"/api/jobs/{job_id}/cancel", headers=headers), 2)
-        second = await asyncio.wait_for(caller.post(f"/api/jobs/{job_id}/cancel", headers=headers), 2)
+        first = await post_cancel(caller, headers, job_id)
+        second = await post_cancel(caller, headers, job_id)
     return first, second
 
 
-def assert_api_cancel(first, second, event, snapshot, downloader):
+def assert_api_cancel(responses, event, snapshot, downloader):
+    first, second = responses
     payload = json.loads(event.removeprefix("data: ").strip())
     states = [item.state.value for item in snapshot.items]
     result = first.status_code, second.status_code, payload["items"][1]["state"]
     assert result == (200, 200, "canceled")
     assert (states, downloader.calls) == (["canceled", "canceled"], ["a"])
+
+
+async def cancel_result(services, job_id, update):
+    snapshot = services.jobs.wait(job_id)
+    event = asyncio.wait_for(update, 1)
+    return await asyncio.gather(snapshot, event)
 
 
 async def disk_failure(services, root):
@@ -420,13 +432,13 @@ def test_cancel_retry_and_events_delegate_to_job_manager(client, auth_headers, s
 
 
 @pytest.mark.asyncio
-async def test_api_cancel_wakes_sse_on_own_loop_without_starting_queue(client, auth_headers, services):
-    downloader, job_id, stream, update = await pending_api_cancel(services, services.destinations.root)
-    first, second = await post_cancel_twice(client.app, auth_headers, job_id)
-    snapshot = await services.jobs.wait(job_id)
-    event = await asyncio.wait_for(update, 1)
+async def test_api_cancel_wakes_sse_on_loop(client, auth_headers, services):
+    pending = await pending_api_cancel(services, services.destinations.root)
+    downloader, job_id, stream, update = pending
+    responses = await post_cancel_twice(client.app, auth_headers, job_id)
+    snapshot, event = await cancel_result(services, job_id, update)
     await stream.aclose()
-    assert_api_cancel(first, second, event, snapshot, downloader)
+    assert_api_cancel(responses, event, snapshot, downloader)
 
 
 def test_unknown_event_stream_is_rejected_before_streaming(client):
