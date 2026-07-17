@@ -3,6 +3,7 @@ import {getState, selectedSongs, set, subscribe, toggleSong} from "./store.js";
 import {render} from "./render.js";
 
 const byId = (id) => document.getElementById(id);
+let libraryGeneration = 0;
 
 function message(error) {
   if (error?.error?.code) return error.error;
@@ -37,8 +38,13 @@ function authError(error) {
   return ["session_expired", "provider_auth_changed"].includes(error?.error?.code);
 }
 
-function activeProfile(profile_key) {
-  return getState().profile?.key === profile_key;
+function nextLibraryGeneration() {
+  libraryGeneration += 1;
+  return libraryGeneration;
+}
+
+function activeLibraryGeneration(generation) {
+  return generation === libraryGeneration;
 }
 
 async function bootstrap() {
@@ -58,24 +64,32 @@ async function bootstrapProfiles() {
 }
 
 async function loadLibrary() {
-  const profile_key = getState().profile?.key;
-  const payload = await fetchLibrary(profile_key);
-  if (!activeProfile(profile_key)) return;
+  const generation = nextLibraryGeneration();
+  const payload = await fetchLibrary(getState().profile?.key, generation);
+  if (!payload || !activeLibraryGeneration(generation)) return;
   set({songs: songsFrom(payload), selection: new Set(), status: libraryStatus(true)});
-  if (getState().destination) await refreshPreview(await activeDestination());
+  await previewLoadedLibrary(generation);
 }
 
-async function fetchLibrary(profile_key) {
+async function fetchLibrary(profile_key, generation) {
   try { return await api("/api/library/load", post({profile_key}));
-  } catch (error) {
-    if (!activeProfile(profile_key)) return null;
-    if (authError(error)) resetLibrary();
-    throw error;
-  }
+  } catch (error) { return handleLibraryError(error, generation); }
+}
+
+function handleLibraryError(error, generation) {
+  if (!activeLibraryGeneration(generation)) return null;
+  if (authError(error)) resetLibrary();
+  throw error;
+}
+
+async function previewLoadedLibrary(generation) {
+  const destination = getState().destination;
+  if (destination) await refreshPreview({destination_id: destination.id}, generation);
 }
 
 function selectProfile(event) {
   const profile = getState().profiles.find((item) => item.key === event.target.value) || null;
+  nextLibraryGeneration();
   resetLibrary({profile, error: null});
 }
 
@@ -129,6 +143,10 @@ async function createManualJob() {
   const items = selectedSongs();
   const destination = await activeDestination();
   if (!destination) return;
+  return startManualJob(destination, items);
+}
+
+async function startManualJob(destination, items) {
   const result = await api("/api/jobs/manual", post({...destination, ids: items.map((item) => item.id)}));
   if (!result.job_id) return finishEmptyManual();
   watchJob(result.job_id, items);
@@ -147,12 +165,25 @@ function previewSongs(preview) {
   return getState().songs.filter((song) => preview.ids.includes(song.id));
 }
 
-async function refreshPreview(destination) {
-  const preview = await api("/api/jobs/incremental/preview", post(destination));
+async function refreshPreview(destination, generation = libraryGeneration) {
+  const preview = await fetchPreview(destination, generation);
+  if (!preview || !activeLibraryGeneration(generation)) return null;
+  applyPreview(preview);
+  return preview;
+}
+
+async function fetchPreview(destination, generation) {
+  try { return await api("/api/jobs/incremental/preview", post(destination));
+  } catch (error) {
+    if (!activeLibraryGeneration(generation)) return null;
+    throw error;
+  }
+}
+
+function applyPreview(preview) {
   const pending = new Set(preview.ids);
   const downloaded = new Set(getState().songs.filter((song) => !pending.has(song.id)).map((song) => song.id));
   set({preview, downloaded});
-  return preview;
 }
 
 async function refreshActivePreview() {
@@ -183,7 +214,7 @@ async function previewIncremental() {
   const destination = await activeDestination();
   if (!destination) return;
   const preview = getState().preview || await refreshPreview(destination);
-  showSyncDialog(preview.count);
+  if (preview) showSyncDialog(preview.count);
 }
 
 async function confirmIncremental(event) {
@@ -195,10 +226,13 @@ async function confirmIncremental(event) {
 async function startIncremental() {
   const destination = await activeDestination();
   if (!destination) return;
-  const body = {...destination, confirmed: true};
-  const result = await api("/api/jobs/incremental", post(body));
+  const result = await requestIncremental(destination);
   if (!result.job_id) return finishEmptyIncremental();
   watchJob(result.job_id, previewSongs(getState().preview));
+}
+
+async function requestIncremental(destination) {
+  return api("/api/jobs/incremental", post({...destination, confirmed: true}));
 }
 
 async function finishEmptyIncremental() {

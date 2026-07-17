@@ -12,11 +12,99 @@ VISUALS = ROOT / ".superpowers/sdd/screenshots"
 CANONICAL_COLORS = {"#e9edf5", "#f9fbff", "#284ef5", "#ff693d", "#0b1535", "#a8ffdc"}
 COLOR_FUNCTION = re.compile(r"\b(?:rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch)\(")
 FAILED_SUMMARY = "0 concluídas · 1 falha · 0 canceladas · 0 ignoradas"
+DEFERRED_REQUESTS = """
+window.__localdeckDeferred = {library: [], preview: []};
+const localdeckFetch = window.fetch.bind(window);
+function deferredKind(url) {
+  if (url.includes("/api/library/load")) return "library";
+  if (url.includes("/api/jobs/incremental/preview")) return "preview";
+  return null;
+}
+function queueDeferred(kind) {
+  return new Promise((resolve) => window.__localdeckDeferred[kind].push(resolve));
+}
+window.fetch = (input, options) => {
+  const url = typeof input === "string" ? input : input.url;
+  const kind = deferredKind(url);
+  if (kind) return queueDeferred(kind);
+  return localdeckFetch(input, options);
+};
+window.__answerDeferred = async (kind, index, status, payload) => {
+  const resolve = window.__localdeckDeferred[kind][index];
+  const options = {status, headers: {"Content-Type": "application/json"}};
+  resolve(new Response(JSON.stringify(payload), options));
+  await new Promise(requestAnimationFrame);
+  await new Promise(requestAnimationFrame);
+};
+"""
 
 
 def load_library(page, localdeck_server):
     page.goto(localdeck_server)
     page.get_by_role("button", name="Carregar minhas curtidas").click()
+
+
+def deferred_page(page, localdeck_server):
+    page.add_init_script(DEFERRED_REQUESTS)
+    page.goto(localdeck_server)
+
+
+def wait_deferred(page, kind, count):
+    script = "([kind, count]) => window.__localdeckDeferred[kind].length === count"
+    page.wait_for_function(script, arg=[kind, count])
+
+
+def answer_deferred(page, kind, index, status, payload):
+    script = "args => window.__answerDeferred(...args)"
+    page.evaluate(script, [kind, index, status, payload])
+
+
+def library_payload(song_id, title):
+    return {"songs": [{"id": song_id, "title": title, "artist": "LocalDeck"}]}
+
+
+def auth_error_payload():
+    return {"error": {"code": "session_expired", "message": "stale"}}
+
+
+def expect_only_catalog(page, title, stale):
+    expect(page.get_by_text(title, exact=True)).to_be_visible()
+    expect(page.get_by_text(stale, exact=True)).to_be_hidden()
+    expect(page.get_by_role("alert")).to_be_hidden()
+
+
+def queue_two_default_loads(page):
+    page.get_by_role("button", name="Carregar minhas curtidas").click()
+    page.locator("#load-library").dispatch_event("click")
+    wait_deferred(page, "library", 2)
+
+
+def queue_default_aba_loads(page):
+    page.get_by_role("button", name="Carregar minhas curtidas").click()
+    page.get_by_label("Perfil do Chrome").select_option("Profile 2")
+    page.get_by_label("Perfil do Chrome").select_option("Default")
+    page.locator("#load-library").dispatch_event("click")
+    wait_deferred(page, "library", 2)
+
+
+def start_first_preview(page):
+    page.get_by_role("button", name="Escolher pasta").click()
+    page.get_by_role("button", name="Carregar minhas curtidas").click()
+    wait_deferred(page, "library", 1)
+    answer_deferred(page, "library", 0, 200, library_payload("old", "Antiga"))
+    wait_deferred(page, "preview", 1)
+
+
+def start_latest_preview(page):
+    page.locator("#load-library").dispatch_event("click")
+    wait_deferred(page, "library", 2)
+    answer_deferred(page, "library", 1, 200, library_payload("new", "Nova"))
+    wait_deferred(page, "preview", 2)
+
+
+def answer_preview_and_expect(page, index, ids, state):
+    answer_deferred(page, "preview", index, 200, {"count": len(ids), "ids": ids})
+    expect(page.get_by_role("row").filter(has_text="Nova")).to_contain_text(state)
 
 
 def watch_requests(page, marker):
@@ -78,6 +166,32 @@ def test_profile_change_clears_loaded_catalog_status(page, localdeck_server, fak
     page.get_by_label("Perfil do Chrome").select_option("Profile 2")
     page.wait_for_timeout(300)
     expect(page.locator("#source-status")).to_have_text("Aguardando")
+
+
+def test_latest_same_profile_success_wins_in_browser(page, localdeck_server):
+    deferred_page(page, localdeck_server)
+    queue_two_default_loads(page)
+    answer_deferred(page, "library", 1, 200, library_payload("new", "Nova"))
+    expect(page.get_by_text("Nova", exact=True)).to_be_visible()
+    answer_deferred(page, "library", 0, 200, library_payload("old", "Antiga"))
+    expect_only_catalog(page, "Nova", "Antiga")
+
+
+def test_stale_aba_auth_error_preserves_latest_catalog(page, localdeck_server):
+    deferred_page(page, localdeck_server)
+    queue_default_aba_loads(page)
+    answer_deferred(page, "library", 1, 200, library_payload("new", "Nova"))
+    expect(page.get_by_text("Nova", exact=True)).to_be_visible()
+    answer_deferred(page, "library", 0, 401, auth_error_payload())
+    expect_only_catalog(page, "Nova", "Antiga")
+
+
+def test_stale_preview_does_not_replace_latest_badges(page, localdeck_server):
+    deferred_page(page, localdeck_server)
+    start_first_preview(page)
+    start_latest_preview(page)
+    answer_preview_and_expect(page, 1, ["new"], "Disponível")
+    answer_preview_and_expect(page, 0, [], "Disponível")
 
 
 def test_backend_injects_single_real_token(page, localdeck_server):
