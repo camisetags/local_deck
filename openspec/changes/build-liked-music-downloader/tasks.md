@@ -619,7 +619,7 @@ git commit -m "feat: add observable serial download queue"
 - HTTP: `GET /api/status`, `GET /api/profiles`, `POST /api/library/load`, `POST /api/destinations/choose`.
 - HTTP: `POST /api/jobs/manual`, `POST /api/jobs/incremental/preview`, `POST /api/jobs/incremental`, `POST /api/jobs/{id}/cancel`, `POST /api/jobs/{id}/retry`, `GET /api/jobs/{id}/events`.
 
-- [ ] 7.1 Escrever testes de loopback, origem, token e destino opaco
+- [x] 7.1 Escrever testes de loopback, origem, token e destino opaco
 
 ```python
 def test_mutation_requires_session_token(client):
@@ -635,7 +635,7 @@ Run: `.venv/bin/python -m pytest tests/integration/test_security.py -v`
 
 Expected: FAIL porque a aplicação ainda não existe.
 
-- [ ] 7.2 Implementar guarda de sessão e origem
+- [x] 7.2 Implementar guarda de sessão e origem
 
 ```python
 def validate_mutation(request, token):
@@ -649,7 +649,7 @@ def validate_mutation(request, token):
 
 Gerar token com `secrets.token_urlsafe(32)` por processo; injetá-lo no `<meta name="localdeck-token">` ao servir `/`; não habilitar CORS.
 
-- [ ] 7.3 Escrever testes dos contratos HTTP com serviços falsos
+- [x] 7.3 Escrever testes dos contratos HTTP com serviços falsos
 
 ```python
 def test_incremental_preview_does_not_start_job(client, auth_headers):
@@ -662,7 +662,7 @@ Run: `.venv/bin/python -m pytest tests/integration/test_api.py -v`
 
 Expected: FAIL até as rotas existirem.
 
-- [ ] 7.4 Implementar rotas finas e composição de serviços
+- [x] 7.4 Implementar rotas finas e composição de serviços
 
 ```python
 @router.post("/api/jobs/manual")
@@ -674,7 +674,7 @@ async def start_manual(body: ManualRequest, services=Depends(get_services)):
 
 Cada handler terá no máximo 7 linhas e delegará regras para serviços existentes. Erros de domínio receberão código estável (`session_expired`, `provider_auth_changed`, `disk_full`, `track_unavailable`) e texto acionável em português.
 
-- [ ] 7.5 Rodar testes de API/segurança e commitar
+- [x] 7.5 Rodar testes de API/segurança e commitar
 
 Run: `.venv/bin/python -m pytest tests/integration/test_api.py tests/integration/test_security.py -v`
 
