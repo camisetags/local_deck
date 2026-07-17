@@ -207,6 +207,12 @@ def test_library_load_updates_state_after_success(client, auth_headers, services
     assert services.state.songs == SONGS
 
 
+def test_empty_library_is_reported_as_loaded(client, auth_headers, services):
+    services.library.result = []
+    load_library(client, auth_headers)
+    assert client.get("/api/status").json()["library_loaded"] is True
+
+
 def test_library_failure_preserves_previous_runtime_state(client, auth_headers, services):
     services.state = RuntimeState(services.profiles()[0], [SONGS[0]])
     services.library.error = SessionExpired("private cookie detail")
@@ -231,6 +237,15 @@ def test_manual_download_is_default_and_skips_history(client, auth_headers, serv
     response = client.post("/api/jobs/manual", headers=auth_headers, json=body)
     assert response.json() == {"job_id": "job-1"}
     assert services.jobs.started[0][0] == ["b"]
+
+
+def test_empty_manual_starts_no_job(client, auth_headers, services):
+    services.state = RuntimeState(services.profiles()[0], SONGS)
+    write_history(services.destinations.root, ["b", "c"])
+    body = {"destination_id": "destination", "ids": ["b", "c"]}
+    response = client.post("/api/jobs/manual", headers=auth_headers, json=body)
+    assert response.json() == {"job_id": None}
+    assert services.jobs.started == []
 
 
 def test_incremental_preview_does_not_start_job(client, auth_headers, services):

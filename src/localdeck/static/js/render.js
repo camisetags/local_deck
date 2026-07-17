@@ -179,15 +179,16 @@ function queueTitle(job) {
   return queued ? `${queued} ${queued === 1 ? "música" : "músicas"} na fila` : "Transferência em andamento";
 }
 
-function renderQueueFrame(job) {
+function renderQueueFrame(job, reconnecting) {
   byId("queue").hidden = !job;
   byId("queue").classList.toggle("is-terminal", Boolean(job?.terminal));
   byId("queue-title").textContent = queueTitle(job);
   byId("cancel-job").disabled = Boolean(job?.cancelRequested);
+  byId("stream-status").hidden = !reconnecting;
 }
 
 function renderJob(state) {
-  renderQueueFrame(state.job);
+  renderQueueFrame(state.job, state.reconnecting);
   byId("queue-items").replaceChildren(...jobItems(state.job).map(queueItem));
   renderSummary(state);
 }
@@ -202,7 +203,7 @@ function statusCopy(status) {
 
 function renderStatus(state) {
   byId("destination-name").textContent = state.destination?.name || "Nenhuma pasta";
-  byId("source-status").textContent = state.songs.length ? "Catálogo pronto" : "Aguardando";
+  byId("source-status").textContent = state.status?.library_loaded ? "Catálogo pronto" : "Aguardando";
   renderSystem(state.status);
 }
 

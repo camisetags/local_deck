@@ -19,6 +19,22 @@ def load_library(page, localdeck_server):
     page.get_by_role("button", name="Carregar minhas curtidas").click()
 
 
+def watch_requests(page, marker):
+    requests = []
+    page.on(
+        "request", lambda request: requests.append(request.url) if marker in request.url else None
+    )
+    return requests
+
+
+def null_destination(route):
+    route.fulfill(body="null", content_type="application/json")
+
+
+def empty_library(route):
+    route.fulfill(json={"songs": []})
+
+
 def screenshot(page, name):
     VISUALS.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=VISUALS / name, full_page=True)
@@ -47,6 +63,21 @@ def test_user_can_choose_an_alternate_chrome_profile(page, localdeck_server, fak
     choose_alternate_profile(page)
     expect(page.get_by_text("After Dark", exact=True)).to_be_visible()
     assert fake_services.library.loaded_profiles == ["Profile 2"]
+
+
+def test_empty_library_marks_catalog_as_loaded(page, localdeck_server):
+    page.route("**/api/library/load", empty_library)
+    load_library(page, localdeck_server)
+    expect(page.locator("#source-status")).to_have_text("Catálogo pronto")
+    expect(page.locator("#catalog-count")).to_have_text("00 faixas")
+
+
+def test_profile_change_clears_loaded_catalog_status(page, localdeck_server, fake_services):
+    fake_services.library.delay = 0.2
+    load_library(page, localdeck_server)
+    page.get_by_label("Perfil do Chrome").select_option("Profile 2")
+    page.wait_for_timeout(300)
+    expect(page.locator("#source-status")).to_have_text("Aguardando")
 
 
 def test_backend_injects_single_real_token(page, localdeck_server):
@@ -145,6 +176,14 @@ def test_error_envelope_preserves_actionable_message(page, localdeck_server):
     screenshot(page, "localdeck-error.png")
 
 
+def test_auth_error_clears_loaded_catalog_status(page, localdeck_server):
+    load_library(page, localdeck_server)
+    page.route("**/api/library/load", library_error)
+    page.locator("#load-library").dispatch_event("click")
+    expect(page.locator("#source-status")).to_have_text("Aguardando")
+    expect(page.get_by_role("alert")).to_be_visible()
+
+
 def unavailable_profiles():
     raise ProfileDiscoveryError("private profile path")
 
@@ -165,6 +204,24 @@ def test_destination_preview_derives_downloaded_badges(page, localdeck_server):
     page.get_by_label("Exibir").select_option("downloaded")
     expect(page.get_by_text("Intro", exact=True)).to_be_visible()
     assert page.get_by_text("After Dark", exact=True).is_hidden()
+
+
+def test_destination_before_library_skips_preview(page, localdeck_server):
+    previews = watch_requests(page, "/api/jobs/incremental/preview")
+    page.goto(localdeck_server)
+    page.get_by_role("button", name="Escolher pasta").click()
+    expect(page.locator("#destination-name")).to_have_text("Músicas")
+    expect(page.get_by_role("alert")).to_be_hidden()
+    assert previews == []
+
+
+def test_canceled_destination_aborts_manual_start(page, localdeck_server):
+    starts = watch_requests(page, "/api/jobs/manual")
+    page.route("**/api/destinations/choose", null_destination)
+    start_after_dark(page, localdeck_server)
+    page.wait_for_timeout(100)
+    expect(page.get_by_role("alert")).to_be_hidden()
+    assert starts == []
 
 
 def failed_events(route):

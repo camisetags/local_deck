@@ -38,9 +38,12 @@ SONGS = [
 class FakeLibrary:
     def __init__(self):
         self.loaded_profiles = []
+        self.delay = 0
 
     def fetch(self, profile):
         self.loaded_profiles.append(profile.key)
+        if self.delay:
+            time.sleep(self.delay)
         return SONGS
 
 

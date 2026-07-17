@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -106,6 +107,28 @@ class PreviewAfterTerminal:
         route.fulfill(json={"count": len(ids), "ids": ids})
 
 
+class ReconnectThenTerminal:
+    def __init__(self):
+        self.calls = 0
+
+    def __call__(self, route):
+        self.calls += 1
+        if self.calls == 2:
+            page_wait(0.3)
+        route.fulfill(body=recovery_event(self.calls == 2), content_type="text/event-stream")
+
+
+def page_wait(seconds):
+    time.sleep(seconds)
+
+
+def recovery_event(terminal):
+    song = {"id": "after-dark", "title": "After Dark", "artist": "Mr.Kitty"}
+    item = {"song": song, "state": "completed" if terminal else "active"}
+    snapshot = {"id": "job-1", "items": [item], "terminal": terminal}
+    return f"retry: 25\ndata: {json.dumps(snapshot)}\n\n"
+
+
 class EmptyIncremental:
     def __init__(self):
         self.synced = False
@@ -176,6 +199,13 @@ def assert_start_actions_disabled(page):
     expect(page.get_by_role("button", name="Sincronizar novas")).to_be_disabled()
 
 
+def assert_recovery_complete(page):
+    expect(page.get_by_role("heading", name="Transferência encerrada")).to_be_visible()
+    expect(page.get_by_role("button", name="Baixar 1 selecionada")).to_be_enabled()
+    expect(page.get_by_role("status")).to_be_hidden()
+    expect(page.locator("tr[data-song-id='after-dark']")).to_contain_text("Baixada")
+
+
 def activate_download_twice(page, jobs):
     button = page.get_by_role("button", name="Baixar 1 selecionada")
     button.dispatch_event("click")
@@ -194,10 +224,29 @@ def route_empty_incremental(page, flow):
     page.route("**/api/jobs/incremental", flow.start)
 
 
+def route_recovery(page):
+    flow, preview = ReconnectThenTerminal(), PreviewAfterTerminal()
+    page.route("**/api/jobs/*/events", flow)
+    page.route("**/api/jobs/incremental/preview", preview)
+    return flow, preview
+
+
 def confirm_sync(page, url):
     load_library(page, url)
     page.get_by_role("button", name="Sincronizar novas").click()
     page.get_by_role("button", name="Confirmar 1 download").click()
+
+
+def start_downloaded_intro(page, url):
+    load_library(page, url)
+    page.get_by_role("button", name="Escolher pasta").click()
+    page.get_by_role("checkbox", name="Selecionar Intro").check()
+    page.get_by_role("button", name="Baixar 1 selecionada").click()
+
+
+def assert_empty_manual(page):
+    expect(page.locator("#summary-title")).to_have_text("As faixas selecionadas já estão baixadas")
+    expect(page.locator("tr[data-song-id='intro']")).to_contain_text("Baixada")
 
 
 def start_pending_retry(page, jobs):
@@ -299,6 +348,16 @@ def test_terminal_job_refreshes_preview_and_downloaded_badge(page, localdeck_ser
     assert preview.calls == 2
 
 
+def test_transient_stream_failure_reconnects_until_terminal(page, localdeck_server):
+    flow, preview = route_recovery(page)
+    starts = watch_requests(page, "/api/jobs/manual")
+    start_after_dark(page, localdeck_server)
+    expect(page.get_by_role("status")).to_have_text("Reconectando ao processamento")
+    assert_start_actions_disabled(page)
+    assert_recovery_complete(page)
+    assert (flow.calls, preview.calls, len(starts)) == (2, 2, 1)
+
+
 def test_null_incremental_job_refreshes_preview_without_opening_events(page, localdeck_server):
     flow = EmptyIncremental()
     events = watch_requests(page, "/events")
@@ -306,6 +365,14 @@ def test_null_incremental_job_refreshes_preview_without_opening_events(page, loc
     confirm_sync(page, localdeck_server)
     expect(page.get_by_role("heading", name="Sua pasta já está sincronizada")).to_be_visible()
     assert (flow.preview_calls, events) == (2, [])
+
+
+def test_null_manual_job_refreshes_without_opening_events(page, localdeck_server):
+    previews = watch_requests(page, "/api/jobs/incremental/preview")
+    events = watch_requests(page, "/events")
+    start_downloaded_intro(page, localdeck_server)
+    assert_empty_manual(page)
+    assert (len(previews), events) == (2, [])
 
 
 @pytest.mark.parametrize(

@@ -25,6 +25,22 @@ function profilesFrom(payload) {
   return Array.isArray(payload) ? payload : payload.profiles || [];
 }
 
+function libraryStatus(library_loaded) {
+  return {...(getState().status || {}), library_loaded};
+}
+
+function resetLibrary(patch = {}) {
+  set({songs: [], selection: new Set(), downloaded: new Set(), preview: null, status: libraryStatus(false), ...patch});
+}
+
+function authError(error) {
+  return ["session_expired", "provider_auth_changed"].includes(error?.error?.code);
+}
+
+function activeProfile(profile_key) {
+  return getState().profile?.key === profile_key;
+}
+
 async function bootstrap() {
   await Promise.all([bootstrapStatus(), bootstrapProfiles()]);
 }
@@ -43,46 +59,57 @@ async function bootstrapProfiles() {
 
 async function loadLibrary() {
   const profile_key = getState().profile?.key;
-  const payload = await api("/api/library/load", post({profile_key}));
-  set({songs: songsFrom(payload), selection: new Set()});
+  const payload = await fetchLibrary(profile_key);
+  if (!activeProfile(profile_key)) return;
+  set({songs: songsFrom(payload), selection: new Set(), status: libraryStatus(true)});
   if (getState().destination) await refreshPreview(await activeDestination());
+}
+
+async function fetchLibrary(profile_key) {
+  try { return await api("/api/library/load", post({profile_key}));
+  } catch (error) {
+    if (!activeProfile(profile_key)) return null;
+    if (authError(error)) resetLibrary();
+    throw error;
+  }
 }
 
 function selectProfile(event) {
   const profile = getState().profiles.find((item) => item.key === event.target.value) || null;
-  set({profile, songs: [], selection: new Set(), downloaded: new Set(), preview: null, error: null});
+  resetLibrary({profile, error: null});
 }
 
 async function chooseDestination() {
   const destination = await api("/api/destinations/choose", post());
   if (!destination) return null;
   set({destination});
-  await refreshPreview({destination_id: destination.id});
+  if (getState().status?.library_loaded) await refreshPreview({destination_id: destination.id});
   return destination;
 }
 
 async function activeDestination() {
   const destination = getState().destination || await chooseDestination();
-  return {destination_id: destination.id};
+  return destination ? {destination_id: destination.id} : null;
 }
 
 function queued(jobId, items) {
   return {id: jobId, items: items.map((song) => ({song, state: "queued"})), terminal: false};
 }
 
-function streamFailure(stream) {
-  stream.close();
+function streamFailure() {
+  set({reconnecting: true});
 }
 
-function receiveJob(job) {
+function receiveJob(job, stream) {
   const previous = getState().job;
   const requested = getState().job?.cancelRequested && !job.terminal;
-  set({job: requested ? {...job, cancelRequested: true} : job});
+  set({job: requested ? {...job, cancelRequested: true} : job, reconnecting: false});
+  if (job.terminal) stream.close();
   if (job.terminal && !previous?.terminal) void run(refreshActivePreview);
 }
 
 function watchJob(jobId, items) {
-  set({job: queued(jobId, items), notice: null, preview: null});
+  set({job: queued(jobId, items), notice: null, preview: null, reconnecting: false});
   return jobEvents(jobId, receiveJob, streamFailure);
 }
 
@@ -101,8 +128,15 @@ async function startOnce(action) {
 async function createManualJob() {
   const items = selectedSongs();
   const destination = await activeDestination();
+  if (!destination) return;
   const result = await api("/api/jobs/manual", post({...destination, ids: items.map((item) => item.id)}));
+  if (!result.job_id) return finishEmptyManual();
   watchJob(result.job_id, items);
+}
+
+async function finishEmptyManual() {
+  await refreshActivePreview();
+  set({job: null, notice: "As faixas selecionadas já estão baixadas"});
 }
 
 async function startManual() {
@@ -122,7 +156,8 @@ async function refreshPreview(destination) {
 }
 
 async function refreshActivePreview() {
-  await refreshPreview(await activeDestination());
+  const destination = await activeDestination();
+  if (destination) await refreshPreview(destination);
 }
 
 function syncCopy(count) {
@@ -146,6 +181,7 @@ function showSyncDialog(count) {
 async function previewIncremental() {
   if (jobBusy()) return;
   const destination = await activeDestination();
+  if (!destination) return;
   const preview = getState().preview || await refreshPreview(destination);
   showSyncDialog(preview.count);
 }
@@ -157,7 +193,9 @@ async function confirmIncremental(event) {
 }
 
 async function startIncremental() {
-  const body = {...await activeDestination(), confirmed: true};
+  const destination = await activeDestination();
+  if (!destination) return;
+  const body = {...destination, confirmed: true};
   const result = await api("/api/jobs/incremental", post(body));
   if (!result.job_id) return finishEmptyIncremental();
   watchJob(result.job_id, previewSongs(getState().preview));

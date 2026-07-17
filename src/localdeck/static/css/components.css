@@ -44,6 +44,7 @@
 .queue { border: 1px solid var(--ink-navy); background: var(--case-silver); }
 .queue.is-terminal .queue__active-only { display: none; }
 .queue h2, .summary h2 { margin-bottom: 0; font-size: 1.45rem; }
+.stream-status { margin: 0.75rem 0 0; color: var(--signal-orange); font: 0.7rem/1.4 var(--font-data); text-transform: uppercase; }
 .transfer-ruler { height: 24px; margin: 1rem 0; border-block: 1px solid var(--line); background: repeating-linear-gradient(90deg, transparent 0 19px, var(--line) 20px); position: relative; }
 .playhead { position: absolute; inset-block: -5px; left: 0; width: 7px; background: var(--signal-orange); animation: transfer 2.4s ease-in-out infinite alternate; }
 .queue__items { list-style: none; margin: 0; padding: 0; }

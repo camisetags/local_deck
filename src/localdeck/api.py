@@ -95,6 +95,8 @@ def _manual_songs(body, services, root):
 async def start_manual(body: ManualRequest, services=Depends(get_services)):
     root = services.destinations.resolve(body.destination_id)
     songs = _manual_songs(body, services, root)
+    if not songs:
+        return {"job_id": None}
     job_id = await services.jobs.start(songs, services.context(root))
     return {"job_id": job_id}
 

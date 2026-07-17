@@ -12,7 +12,7 @@ export function post(body = {}) {
 
 export function jobEvents(jobId, receive, fail) {
   const stream = new EventSource(`/api/jobs/${jobId}/events`);
-  stream.onmessage = (event) => receive(JSON.parse(event.data));
-  stream.onerror = () => fail(stream);
+  stream.onmessage = (event) => receive(JSON.parse(event.data), stream);
+  stream.onerror = fail;
   return stream;
 }
