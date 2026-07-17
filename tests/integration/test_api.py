@@ -1,0 +1,243 @@
+import errno
+import json
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from localdeck.app import create_app
+from localdeck.destination import DestinationView, UnknownDestination
+from localdeck.library import ProviderAuthChanged, SessionExpired
+from localdeck.media import MediaDownloadError
+from localdeck.models import ChromeProfile, PrerequisiteStatus, Song
+from localdeck.services import RuntimeState, Services
+
+LOCAL_ORIGIN = "http://127.0.0.1:8765"
+SONGS = [
+    Song("a", "https://example.test/a", "A", "Artist"),
+    Song("b", "https://example.test/b", "B", "Artist"),
+    Song("c", "https://example.test/c", "C", "Artist"),
+]
+
+
+class FakeLibrary:
+    def __init__(self) -> None:
+        self.result, self.error = SONGS, None
+
+    def fetch(self, _profile):
+        if self.error:
+            raise self.error
+        return self.result
+
+
+class FakeDestinations:
+    def __init__(self, root: Path) -> None:
+        self.root, self.error = root, None
+
+    def choose(self):
+        if self.error:
+            raise self.error
+        return DestinationView("destination", self.root.name)
+
+    def resolve(self, destination_id):
+        if destination_id != "destination":
+            raise UnknownDestination("sensitive destination detail")
+        return self.root
+
+
+class FakeJobs:
+    def __init__(self) -> None:
+        self.started, self.canceled, self.retried, self.error = [], [], [], None
+
+    async def start(self, songs, context):
+        if self.error:
+            raise self.error
+        self.started.append(([song.id for song in songs], context))
+        return "job-1"
+
+    def cancel(self, job_id):
+        self.canceled.append(job_id)
+
+    async def retry_failed(self, job_id):
+        self.retried.append(job_id)
+        return "job-retry"
+
+    async def events(self, job_id):
+        payload = f'{{"id":"{job_id}","items":[{{"error":"secret path"}}],"terminal":true}}'
+        yield f"data: {payload}\n\n"
+
+    def snapshot(self, job_id):
+        if job_id == "missing":
+            raise KeyError("private job detail")
+        return None
+
+
+@pytest.fixture
+def services(tmp_path):
+    profile = ChromeProfile("Default", "Pessoal", tmp_path / "Chrome")
+    return Services(
+        lambda: (profile,), FakeLibrary(), FakeDestinations(tmp_path), FakeJobs(), ready
+    )
+
+
+@pytest.fixture
+def client(services):
+    return TestClient(create_app(services), base_url=LOCAL_ORIGIN)
+
+
+@pytest.fixture
+def auth_headers(client):
+    return {"Origin": LOCAL_ORIGIN, "X-LocalDeck-Token": client.app.state.session_token}
+
+
+def ready():
+    return PrerequisiteStatus(True, True, True)
+
+
+def load_library(client, auth_headers):
+    return client.post("/api/library/load", headers=auth_headers, json={"profile_key": "Default"})
+
+
+def write_history(root, ids):
+    directory = root / ".localdeck"
+    directory.mkdir()
+    (directory / "history.json").write_text(json.dumps({"version": 1, "completed": ids}))
+
+
+def post_incremental(client, headers, body):
+    return client.post("/api/jobs/incremental", headers=headers, json=body)
+
+
+def post_manual(client, headers):
+    body = {"destination_id": "destination", "ids": ["a"]}
+    return client.post("/api/jobs/manual", headers=headers, json=body)
+
+
+def error_result(disk, track):
+    codes = disk.json()["error"]["code"], track.json()["error"]["code"]
+    return codes, "secret" in disk.text + track.text
+
+
+def test_status_reports_prerequisites_and_library_state(client):
+    assert client.get("/api/status").json() == {
+        "python": True,
+        "chrome": True,
+        "ffmpeg": True,
+        "library_loaded": False,
+    }
+
+
+def test_profiles_never_expose_filesystem_path(client):
+    response = client.get("/api/profiles")
+    assert response.json() == [{"key": "Default", "name": "Pessoal"}]
+    assert "Chrome" not in response.text
+
+
+def test_library_load_updates_state_after_success(client, auth_headers, services):
+    response = load_library(client, auth_headers)
+    assert response.json()["songs"][1]["id"] == "b"
+    assert services.state.profile.key == "Default"
+    assert services.state.songs == SONGS
+
+
+def test_library_failure_preserves_previous_runtime_state(client, auth_headers, services):
+    services.state = RuntimeState(services.profiles()[0], [SONGS[0]])
+    services.library.error = SessionExpired("private cookie detail")
+    response = load_library(client, auth_headers)
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "session_expired"
+    assert services.state.songs == [SONGS[0]]
+
+
+def test_provider_error_is_stable_and_redacted(client, auth_headers, services):
+    services.library.error = ProviderAuthChanged("secret provider response")
+    response = load_library(client, auth_headers)
+    assert response.status_code == 502
+    assert response.json()["error"]["code"] == "provider_auth_changed"
+    assert "secret provider response" not in response.text
+
+
+def test_manual_download_is_default_and_skips_history(client, auth_headers, services):
+    services.state = RuntimeState(services.profiles()[0], SONGS)
+    write_history(services.destinations.root, ["c"])
+    body = {"destination_id": "destination", "ids": ["b", "c"]}
+    response = client.post("/api/jobs/manual", headers=auth_headers, json=body)
+    assert response.json() == {"job_id": "job-1"}
+    assert services.jobs.started[0][0] == ["b"]
+
+
+def test_incremental_preview_does_not_start_job(client, auth_headers, services):
+    services.state = RuntimeState(services.profiles()[0], SONGS)
+    body = {"destination_id": "destination"}
+    response = client.post("/api/jobs/incremental/preview", headers=auth_headers, json=body)
+    assert response.json() == {"count": 3, "ids": ["a", "b", "c"]}
+    assert services.jobs.started == []
+
+
+def test_incremental_preview_requires_loaded_library(client, auth_headers):
+    body = {"destination_id": "destination"}
+    response = client.post("/api/jobs/incremental/preview", headers=auth_headers, json=body)
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "library_not_loaded"
+
+
+def test_incremental_requires_explicit_confirmation(client, auth_headers, services):
+    services.state = RuntimeState(services.profiles()[0], SONGS)
+    body = {"destination_id": "destination"}
+    rejected = post_incremental(client, auth_headers, body)
+    body["confirmed"] = True
+    started = post_incremental(client, auth_headers, body)
+    assert (rejected.status_code, started.json()) == (422, {"job_id": "job-1"})
+
+
+def test_empty_incremental_starts_no_job(client, auth_headers, services):
+    services.state = RuntimeState(services.profiles()[0], [SONGS[0]])
+    write_history(services.destinations.root, ["a"])
+    body = {"destination_id": "destination", "confirmed": True}
+    response = post_incremental(client, auth_headers, body)
+    assert (response.json(), services.jobs.started) == ({"job_id": None}, [])
+
+
+def test_cancel_retry_and_events_delegate_to_job_manager(client, auth_headers, services):
+    cancel = client.post("/api/jobs/abc/cancel", headers=auth_headers)
+    retry = client.post("/api/jobs/abc/retry", headers=auth_headers)
+    events = client.get("/api/jobs/abc/events")
+    payloads = cancel.json(), retry.json(), services.jobs.canceled, services.jobs.retried
+    assert payloads == ({"status": "cancel_requested"}, {"job_id": "job-retry"}, ["abc"], ["abc"])
+    assert events.headers["content-type"].startswith("text/event-stream")
+
+
+def test_unknown_event_stream_is_rejected_before_streaming(client):
+    response = client.get("/api/jobs/missing/events")
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "job_not_found"
+    assert "private job detail" not in response.text
+
+
+def test_event_stream_redacts_job_error_details(client):
+    response = client.get("/api/jobs/abc/events")
+    assert "secret path" not in response.text
+    assert '"error":"track_unavailable"' in response.text
+
+
+def test_absolute_destination_id_is_rejected_without_leak(client, auth_headers, services):
+    services.state = RuntimeState(services.profiles()[0], SONGS)
+    body = {"destination_id": "/private/tmp/music", "ids": ["a"]}
+    response = client.post("/api/jobs/manual", headers=auth_headers, json=body)
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "destination_not_authorized"
+    assert "sensitive destination detail" not in response.text
+
+
+def test_domain_io_errors_are_stable_and_redacted(client, auth_headers, services):
+    services.destinations.error = OSError(errno.ENOSPC, "secret device path")
+    disk = client.post("/api/destinations/choose", headers=auth_headers)
+    services.jobs.error = MediaDownloadError("secret extractor path")
+    services.state = RuntimeState(services.profiles()[0], SONGS)
+    track = post_manual(client, auth_headers)
+    assert error_result(disk, track) == (("disk_full", "track_unavailable"), False)
+
+
+def test_default_composition_is_available_without_external_io():
+    app = create_app()
+    assert isinstance(app.state.services, Services)
