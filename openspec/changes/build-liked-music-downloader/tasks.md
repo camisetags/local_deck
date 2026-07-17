@@ -441,7 +441,7 @@ git commit -m "feat: define manual and incremental selection"
 - Produces: `MediaDownloader.download(song, profile, root, on_progress, cancel) -> Path`.
 - Consumes: `safe_mp3_path`, `ChromeProfile`, `Song`, callback `Callable[[ProgressEvent], None]` e `threading.Event`.
 
-- [ ] 5.1 Escrever teste exato das opções do yt-dlp
+- [x] 5.1 Escrever teste exato das opções do yt-dlp
 
 ```python
 def test_download_options_request_mp3_320_with_tags(profile, tmp_path):
@@ -455,7 +455,7 @@ Run: `.venv/bin/python -m pytest tests/unit/test_media_options.py -v`
 
 Expected: FAIL porque `build_options` ainda não existe.
 
-- [ ] 5.2 Implementar opções, progresso normalizado e cancelamento
+- [x] 5.2 Implementar opções, progresso normalizado e cancelamento
 
 ```python
 def _progress_hook(callback, cancel):
@@ -475,7 +475,7 @@ def build_options(profile, temp, callback, cancel):
 
 Definir `POSTPROCESSORS` com `FFmpegExtractAudio/mp3/320`, `FFmpegMetadata/add_metadata=True` e `EmbedThumbnail/already_have_thumbnail=False`.
 
-- [ ] 5.3 Implementar processamento temporário e colocação final
+- [x] 5.3 Implementar processamento temporário e colocação final
 
 ```python
 def download(self, song, profile, root, on_progress, cancel):
@@ -488,7 +488,7 @@ def download(self, song, profile, root, on_progress, cancel):
 
 `_run` usa `YoutubeDL.download([song.url])`; falha, cancelamento ou ausência de `.mp3` não chama `History.record` e não deixa arquivo final.
 
-- [ ] 5.4 Instalar FFmpeg e criar teste local de bitrate, tags e capa sem rede
+- [x] 5.4 Instalar FFmpeg e criar teste local de bitrate, tags e capa sem rede
 
 Se `command -v ffmpeg` não encontrar o executável, executar `brew install ffmpeg`; esta instalação no Mac foi autorizada pelo usuário em 16 de julho de 2026.
 
@@ -509,7 +509,7 @@ Run: `.venv/bin/python -m pytest tests/integration/test_media_local.py -v`
 
 Expected: PASS após a instalação autorizada do FFmpeg.
 
-- [ ] 5.5 Rodar testes de mídia e commitar
+- [x] 5.5 Rodar testes de mídia e commitar
 
 Run: `.venv/bin/python -m pytest tests/unit/test_media_options.py tests/integration/test_media_local.py -v`
 
