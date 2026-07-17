@@ -1,0 +1,251 @@
+import asyncio
+import json
+import time
+from pathlib import Path
+from threading import Event, Lock
+
+import pytest
+
+from localdeck.history import History
+from localdeck.jobs import DownloadContext, JobManager
+from localdeck.media import DownloadCanceled
+from localdeck.models import ChromeProfile, ProgressEvent, Song
+
+
+def song(song_id: str) -> Song:
+    return Song(song_id, f"https://example.test/{song_id}", song_id, "Artist")
+
+
+def states(snapshot) -> list[str]:
+    return [item.state.value for item in snapshot.items]
+
+
+class FakeDownloader:
+    def __init__(self) -> None:
+        self.failed = set()
+        self.calls = []
+        self.active = self.maximum_active = 0
+        self._lock = Lock()
+
+    def fail_on(self, song_id: str) -> None:
+        self.failed.add(song_id)
+
+    def download(self, item, _profile, root, on_progress, _cancel) -> Path:
+        self._enter(item.id)
+        try:
+            on_progress(ProgressEvent(item.id, "downloading", 50.0))
+            return self._finish(item, root)
+        finally:
+            self._leave()
+
+    def _enter(self, song_id: str) -> None:
+        with self._lock:
+            self.calls.append(song_id)
+            self.active += 1
+            self.maximum_active = max(self.maximum_active, self.active)
+
+    def _finish(self, item, root) -> Path:
+        if item.id in self.failed:
+            raise RuntimeError(f"failed: {item.id}")
+        path = root / f"{item.id}.mp3"
+        path.write_bytes(b"mp3")
+        return path
+
+    def _leave(self) -> None:
+        with self._lock:
+            self.active -= 1
+
+
+class BlockingDownloader(FakeDownloader):
+    def __init__(self, blocked: str) -> None:
+        super().__init__()
+        self.blocked = blocked
+        self.started = Event()
+        self.cancel = Event()
+
+    def download(self, item, profile, root, on_progress, cancel) -> Path:
+        self.cancel = cancel
+        return super().download(item, profile, root, on_progress, cancel)
+
+    def _finish(self, item, root) -> Path:
+        if item.id != self.blocked:
+            return super()._finish(item, root)
+        self.started.set()
+        return self._await_cancel(item, root)
+
+    def _await_cancel(self, item, root) -> Path:
+        if not self.cancel.wait(1):
+            raise TimeoutError("cancel was not signaled")
+        raise DownloadCanceled("cancelado pelo usuário")
+
+
+class SlowDownloader(FakeDownloader):
+    def _finish(self, item, root) -> Path:
+        time.sleep(0.03)
+        return super()._finish(item, root)
+
+
+@pytest.fixture
+def context(tmp_path):
+    profile = ChromeProfile("Default", "Pessoal", tmp_path)
+    return DownloadContext(profile, tmp_path, History(tmp_path))
+
+
+@pytest.mark.asyncio
+async def test_failure_does_not_stop_next_song_in_serial_order(context):
+    downloader, manager = failing_manager("a")
+    job_id = await manager.start([song("a"), song("b")], context)
+    snapshot = await manager.wait(job_id)
+    result = states(snapshot), downloader.calls, downloader.maximum_active
+    assert result == (["failed", "completed"], ["a", "b"], 1)
+    assert context.history.completed() == {"b"}
+
+
+@pytest.mark.asyncio
+async def test_only_one_song_is_active_across_jobs(context):
+    downloader = SlowDownloader()
+    manager = JobManager(downloader)
+    first = await manager.start([song("first")], context)
+    second = await manager.start([song("second")], context)
+    await asyncio.gather(manager.wait(first), manager.wait(second))
+    assert downloader.maximum_active == 1
+
+
+@pytest.mark.asyncio
+async def test_cancel_stops_active_and_never_starts_queued(context):
+    downloader = BlockingDownloader("a")
+    manager = JobManager(downloader)
+    job_id = await manager.start([song("a"), song("b")], context)
+    assert await _wait_thread_event(downloader.started)
+    manager.cancel(job_id)
+    snapshot = await manager.wait(job_id)
+    assert (states(snapshot), downloader.calls) == (["canceled", "canceled"], ["a"])
+
+
+@pytest.mark.asyncio
+async def test_cancel_preserves_completed_item_and_history(context):
+    downloader = BlockingDownloader("b")
+    manager = JobManager(downloader)
+    job_id = await manager.start([song("a"), song("b"), song("c")], context)
+    assert await _wait_thread_event(downloader.started)
+    manager.cancel(job_id)
+    snapshot = await manager.wait(job_id)
+    assert state_history(snapshot, context) == (["completed", "canceled", "canceled"], {"a"})
+
+
+@pytest.mark.asyncio
+async def test_retry_contains_only_failed_items_from_terminal_job(context):
+    downloader = FakeDownloader()
+    downloader.fail_on("failed-id")
+    manager = JobManager(downloader)
+    first = await manager.wait(await manager.start([song("failed-id"), song("ok-id")], context))
+    retry = await manager.retry_failed(first.id)
+    assert [item.song.id for item in manager.snapshot(retry).items] == ["failed-id"]
+    await manager.wait(retry)
+
+
+@pytest.mark.asyncio
+async def test_retry_rejects_job_that_is_still_running(context):
+    downloader = BlockingDownloader("active")
+    manager = JobManager(downloader)
+    job_id = await manager.start([song("active")], context)
+    assert await _wait_thread_event(downloader.started)
+    await assert_retry_rejected(manager, job_id)
+    manager.cancel(job_id)
+    await manager.wait(job_id)
+
+
+@pytest.mark.asyncio
+async def test_progress_updates_active_item_snapshot(context):
+    downloader = BlockingDownloader("active")
+    manager = JobManager(downloader)
+    job_id = await manager.start([song("active")], context)
+    assert await _wait_thread_event(downloader.started)
+    item = manager.snapshot(job_id).items[0]
+    assert (item.state.value, item.progress.percent) == ("active", 50.0)
+    await _stop(manager, job_id)
+
+
+@pytest.mark.asyncio
+async def test_events_starts_with_encoded_snapshot(context):
+    manager = JobManager(FakeDownloader())
+    snapshot = await manager.wait(await manager.start([song("done")], context))
+    stream = manager.events(snapshot.id)
+    payload = sse_data(await anext(stream))
+    assert (payload["id"], payload["terminal"]) == (snapshot.id, True)
+    assert payload["items"][0]["state"] == "completed"
+    await stream.aclose()
+
+
+@pytest.mark.asyncio
+async def test_events_emits_heartbeat_and_removes_subscriber(context):
+    downloader = BlockingDownloader("active")
+    manager = JobManager(downloader, heartbeat_seconds=0.01)
+    job_id = await started_job(manager, downloader, context)
+    stream, event = await next_event(manager, job_id)
+    assert event == ": heartbeat\n\n"
+    await _stop(manager, job_id, stream)
+    assert manager._jobs[job_id].subscribers == set()
+
+
+@pytest.mark.asyncio
+async def test_events_delivers_terminal_snapshot_before_closing(context):
+    downloader, manager = blocking_manager("active")
+    job_id = await started_job(manager, downloader, context)
+    stream = manager.events(job_id)
+    await anext(stream)
+    await cancel_and_wait(manager, job_id)
+    events = [event async for event in stream if event.startswith("data: ")]
+    assert events and sse_data(events[-1])["terminal"] is True
+
+
+async def _wait_thread_event(event: Event) -> bool:
+    return await asyncio.to_thread(event.wait, 1)
+
+
+async def _stop(manager, job_id, stream=None) -> None:
+    manager.cancel(job_id)
+    await manager.wait(job_id)
+    if stream is not None:
+        await stream.aclose()
+
+
+async def cancel_and_wait(manager, job_id) -> None:
+    manager.cancel(job_id)
+    await manager.wait(job_id)
+
+
+def sse_data(event: str) -> dict:
+    return json.loads(event.removeprefix("data: ").strip())
+
+
+def failing_manager(song_id: str):
+    downloader = FakeDownloader()
+    downloader.fail_on(song_id)
+    return downloader, JobManager(downloader)
+
+
+def blocking_manager(song_id: str):
+    downloader = BlockingDownloader(song_id)
+    return downloader, JobManager(downloader)
+
+
+def state_history(snapshot, context) -> tuple[list[str], set[str]]:
+    return states(snapshot), context.history.completed()
+
+
+async def assert_retry_rejected(manager, job_id) -> None:
+    with pytest.raises(ValueError, match="terminado"):
+        await manager.retry_failed(job_id)
+
+
+async def started_job(manager, downloader, context) -> str:
+    job_id = await manager.start([song("active")], context)
+    assert await _wait_thread_event(downloader.started)
+    return job_id
+
+
+async def next_event(manager, job_id):
+    stream = manager.events(job_id)
+    await anext(stream)
+    return stream, await anext(stream)
