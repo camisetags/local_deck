@@ -46,6 +46,7 @@ class History:
         return self._receipts / f"{digest}.json"
 
     def _merge_receipts(self) -> None:
+        self._validate_receipts()
         values = self.completed()
         if self._write_aggregate(values):
             self._clear_receipts(values)
@@ -90,7 +91,8 @@ class History:
         _sync_directory(self._directory)
 
     def _validate_receipts(self) -> None:
-        if not self._receipts.resolve().is_relative_to(self._root):
+        outside = not self._receipts.resolve().is_relative_to(self._root)
+        if outside or self._receipt_link_exists():
             raise OSError("Diretório de histórico inseguro")
 
 

@@ -171,6 +171,16 @@ async def test_history_replace_failure_still_completes_without_retry(context, mo
         await manager.retry_failed(snapshot.id)
 
 
+@pytest.mark.asyncio
+async def test_unsafe_receipt_entry_fails_job_without_new_history(context):
+    context.history.record("kept")
+    link = _receipt_symlink(context.root)
+    manager = JobManager(FakeDownloader())
+    snapshot = await manager.wait(await manager.start([song("new")], context))
+    assert states(snapshot) == ["failed"]
+    _assert_history_after_unlink(context.history, link)
+
+
 @pytest.mark.parametrize(
     ("error", "code"),
     [
@@ -323,3 +333,16 @@ def _history_replace_failure(replace):
         return replace(source, target)
 
     return fail
+
+
+def _receipt_symlink(root):
+    outside = root / "outside.json"
+    outside.write_text('{"version": 1, "song_id": "outside"}')
+    link = root / ".localdeck" / "history-receipts" / "unsafe.json"
+    link.symlink_to(outside)
+    return link
+
+
+def _assert_history_after_unlink(history, link):
+    link.unlink()
+    assert history.completed() == {"kept"}

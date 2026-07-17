@@ -60,6 +60,22 @@ def test_history_rejects_receipt_directory_symlink(tmp_path):
     assert list(outside.iterdir()) == []
 
 
+def test_record_rejects_internal_receipt_symlink_without_overwrite(tmp_path):
+    history, path, payload = _history_payload(tmp_path)
+    link = _receipt_symlink(tmp_path)
+    _assert_record_rejected(history)
+    assert path.read_bytes() == payload
+    link.unlink()
+    assert History(tmp_path).completed() == {"kept"}
+
+
+def test_record_rechecks_receipts_before_merge(tmp_path, monkeypatch):
+    history, path, payload = _history_payload(tmp_path)
+    monkeypatch.setattr(history, "_write_receipt", _symlink_after_write(history, tmp_path))
+    _assert_record_rejected(history)
+    assert path.read_bytes() == payload
+
+
 def test_history_rejects_metadata_symlink_outside_destination(tmp_path):
     root, outside = tmp_path / "music", tmp_path / "outside"
     _symlink_metadata(root, outside)
@@ -98,6 +114,34 @@ def _symlink_receipts(metadata, outside):
     metadata.mkdir()
     outside.mkdir()
     (metadata / "history-receipts").symlink_to(outside, target_is_directory=True)
+
+
+def _history_payload(root):
+    history = History(root)
+    history.record("kept")
+    path = root / ".localdeck" / "history.json"
+    return history, path, path.read_bytes()
+
+
+def _receipt_symlink(root):
+    outside = root / "outside.json"
+    outside.write_text('{"version": 1, "song_id": "outside"}')
+    link = root / ".localdeck" / "history-receipts" / "unsafe.json"
+    link.symlink_to(outside)
+    return link
+
+
+def _assert_record_rejected(history):
+    with pytest.raises(OSError, match="inseguro"):
+        history.record("new")
+
+
+def _symlink_after_write(history, root):
+    def write(song_id, original=history._write_receipt):
+        original(song_id)
+        _receipt_symlink(root)
+
+    return write
 
 
 def _symlink_history_file(root, outside):
