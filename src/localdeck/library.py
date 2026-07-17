@@ -31,7 +31,7 @@ def _list_options(profile: ChromeProfile) -> dict[str, Any]:
         "cookiesfrombrowser": ("chrome", str(profile.path), None, None),
         "extract_flat": True,
         "quiet": True,
-        "ignoreerrors": True,
+        "ignoreerrors": False,
     }
 
 

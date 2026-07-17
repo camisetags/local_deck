@@ -6,6 +6,8 @@ from pathlib import Path
 from threading import Event, Lock
 
 import pytest
+from mutagen.id3 import ID3, TXXX
+from yt_dlp.utils import DownloadError
 
 from localdeck.history import History
 from localdeck.jobs import DownloadContext, JobManager
@@ -92,6 +94,15 @@ class ReceiptFailingHistory:
         raise OSError("receipt unavailable")
 
 
+class TaggedDownloader(FakeDownloader):
+    def _finish(self, item, root) -> Path:
+        path = root / f"{item.id}.mp3"
+        tags = ID3()
+        tags.add(TXXX(encoding=3, desc="LOCALDECK_ID", text=[item.id]))
+        tags.save(path)
+        return path
+
+
 @pytest.fixture
 def context(tmp_path):
     profile = ChromeProfile("Default", "Pessoal", tmp_path)
@@ -162,6 +173,17 @@ async def test_cancel_after_path_does_not_hide_receipt_failure(context):
 
 
 @pytest.mark.asyncio
+async def test_tagged_path_recovers_receipt_failure_without_retry(context):
+    failed = DownloadContext(context.profile, context.root, ReceiptFailingHistory())
+    manager = JobManager(TaggedDownloader())
+    snapshot = await manager.wait(await manager.start([song("published")], failed))
+    assert states(snapshot) == ["completed"]
+    assert History(context.root).completed() == {"published"}
+    with pytest.raises(ValueError, match="não possui falhas"):
+        await manager.retry_failed(snapshot.id)
+
+
+@pytest.mark.asyncio
 async def test_history_replace_failure_still_completes_without_retry(context, monkeypatch):
     _fail_history_replace(monkeypatch)
     manager = JobManager(FakeDownloader())
@@ -188,6 +210,10 @@ async def test_unsafe_receipt_entry_fails_job_without_new_history(context):
         (ProviderAuthChanged("safe"), "provider_auth_changed"),
         (NetworkUnavailable("safe"), "network_unavailable"),
         (OSError(errno.ENOSPC, "secret"), "disk_full"),
+        (
+            DownloadError("outer secret", (OSError, OSError(errno.ENOSPC, "secret"), None)),
+            "disk_full",
+        ),
     ],
 )
 def test_job_error_categories_are_stable_and_redacted(error, code):

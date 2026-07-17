@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 
 import pytest
+from mutagen.id3 import ID3, TXXX
 
 from localdeck.history import History
 from localdeck.models import Song
@@ -90,6 +91,23 @@ def test_history_does_not_read_file_symlink_outside_destination(tmp_path):
     assert History(root).completed() == set()
 
 
+def test_history_recovers_ids_from_tagged_mp3_and_ignores_foreign_files(tmp_path):
+    _tagged_mp3(tmp_path / "owned.mp3", "owned")
+    (tmp_path / "foreign.mp3").write_bytes(b"not an mp3")
+    (tmp_path / "notes.txt").write_text("LOCALDECK_ID=forged")
+    assert History(tmp_path).completed() == {"owned"}
+    songs = [Song("owned", "url", "Title", "Artist")]
+    assert incremental_candidates(songs, History(tmp_path).completed()) == []
+
+
+def test_history_uses_tagged_mp3_when_metadata_is_unsafe(tmp_path):
+    _tagged_mp3(tmp_path / "owned.mp3", "owned")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (tmp_path / ".localdeck").symlink_to(outside, target_is_directory=True)
+    assert History(tmp_path).completed() == {"owned"}
+
+
 def _fail_history_replace(monkeypatch):
     replace = os.replace
     monkeypatch.setattr("localdeck.history.os.replace", _history_replace_failure(replace))
@@ -148,3 +166,9 @@ def _symlink_history_file(root, outside):
     (root / ".localdeck").mkdir(parents=True)
     outside.write_text('{"version": 1, "completed": ["outside"]}')
     (root / ".localdeck" / "history.json").symlink_to(outside)
+
+
+def _tagged_mp3(path, song_id):
+    tags = ID3()
+    tags.add(TXXX(encoding=3, desc="LOCALDECK_ID", text=[song_id]))
+    tags.save(path)

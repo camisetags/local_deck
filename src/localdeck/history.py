@@ -4,6 +4,8 @@ import tempfile
 from hashlib import sha256
 from pathlib import Path
 
+from localdeck.identity import read_localdeck_id
+
 
 class History:
     def __init__(self, root: Path):
@@ -13,9 +15,25 @@ class History:
         self._receipts = self._directory / "history-receipts"
 
     def completed(self) -> set[str]:
+        tagged = self._tagged_ids()
+        try:
+            metadata = self._metadata_ids()
+        except OSError:
+            metadata = set()
+        return tagged | metadata
+
+    def _metadata_ids(self) -> set[str]:
         if self._has_unsafe_link():
             return set()
         return _completed_ids(self._read_payload(self._path)) | self._receipt_ids()
+
+    def _tagged_ids(self) -> set[str]:
+        try:
+            paths = list(self._root.glob("*.mp3"))
+        except OSError:
+            return set()
+        values = (_tagged_id(path) for path in paths)
+        return {value for value in values if value is not None}
 
     def _has_unsafe_link(self) -> bool:
         paths = (self._directory, self._path, self._receipts)
@@ -103,6 +121,12 @@ def _completed_ids(payload: object) -> set[str]:
     if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
         return set()
     return set(values)
+
+
+def _tagged_id(path: Path) -> str | None:
+    if path.is_symlink() or not path.is_file():
+        return None
+    return read_localdeck_id(path)
 
 
 def _receipt_id(payload: object) -> str | None:

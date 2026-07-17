@@ -10,7 +10,12 @@ from uuid import uuid4
 from localdeck.history import History
 from localdeck.media import DownloadCanceled, MediaDownloader
 from localdeck.models import ChromeProfile, JobItemState, ProgressEvent, Song
-from localdeck.provider_errors import NetworkUnavailable, ProviderAuthChanged, SessionExpired
+from localdeck.provider_errors import (
+    NetworkUnavailable,
+    ProviderAuthChanged,
+    SessionExpired,
+    exception_chain,
+)
 
 JOB_ERRORS = {
     "session_expired": {
@@ -84,12 +89,21 @@ def classify_job_error(error: Exception) -> dict[str, str]:
 
 
 def _job_error_code(error: Exception) -> str:
-    if isinstance(error, OSError) and error.errno == errno.ENOSPC:
+    errors = tuple(exception_chain(error))
+    if any(_is_disk_full(item) for item in errors):
         return "disk_full"
     return next(
-        (code for kind, code in _JOB_ERROR_CODES.items() if isinstance(error, kind)),
+        (code for kind, code in _JOB_ERROR_CODES.items() if _has_kind(errors, kind)),
         "track_unavailable",
     )
+
+
+def _is_disk_full(error: Exception) -> bool:
+    return isinstance(error, OSError) and error.errno == errno.ENOSPC
+
+
+def _has_kind(errors: tuple[Exception, ...], kind: type[Exception]) -> bool:
+    return any(isinstance(error, kind) for error in errors)
 
 
 class JobManager:
@@ -207,13 +221,18 @@ class JobManager:
         self._complete(job, item, path)
 
     def _handle_error(self, job: _Job, item: JobItem, error: Exception) -> None:
-        if job.cancel.is_set() or isinstance(error, DownloadCanceled):
+        canceled = any(isinstance(item, DownloadCanceled) for item in exception_chain(error))
+        if job.cancel.is_set() or canceled:
             self._set_state(job, item, JobItemState.CANCELED)
             return
         self._fail(job, item, error)
 
     def _complete(self, job: _Job, item: JobItem, _path: Path) -> None:
-        job.context.history.record(item.song.id)
+        try:
+            job.context.history.record(item.song.id)
+        except OSError:
+            if item.song.id not in History(job.context.root).completed():
+                raise
         self._set_state(job, item, JobItemState.COMPLETED)
 
     def _fail(self, job: _Job, item: JobItem, error: Exception) -> None:

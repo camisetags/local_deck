@@ -9,8 +9,9 @@ from typing import Any
 from yt_dlp import YoutubeDL
 
 from localdeck.filenames import safe_mp3_path
+from localdeck.identity import write_localdeck_id
 from localdeck.models import ProgressEvent, Song
-from localdeck.provider_errors import translated_error
+from localdeck.provider_errors import exception_chain, translated_error
 
 POSTPROCESSORS = [
     {"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "320"},
@@ -78,11 +79,19 @@ def build_options(profile, temp, callback, cancel) -> dict[str, Any]:
 
 
 def _claim(source: Path, target: Path) -> bool:
+    if not _link(source, target):
+        return False
+    _sync_file(target)
+    _sync_directory(target.parent)
+    source.unlink()
+    return True
+
+
+def _link(source: Path, target: Path) -> bool:
     try:
         os.link(source, target)
     except FileExistsError:
         return False
-    source.unlink()
     return True
 
 
@@ -98,6 +107,25 @@ def _mp3(temp: Path) -> Path:
     if source is None:
         raise MediaDownloadError("MP3 não foi produzido")
     return source
+
+
+def _prepared_mp3(temp: Path, song: Song) -> Path:
+    source = _mp3(temp)
+    write_localdeck_id(source, song.id)
+    _sync_file(source)
+    return source
+
+
+def _sync_file(path: Path) -> None:
+    descriptor = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def _sync_directory(path: Path) -> None:
+    _sync_file(path)
 
 
 class MediaDownloader:
@@ -117,12 +145,22 @@ class MediaDownloader:
             temp = Path(directory)
             self._run(song, profile, temp, on_progress, cancel)
             _check_canceled(cancel)
-            return _publish(_mp3(temp), root, song)
+            return _publish(_prepared_mp3(temp, song), root, song)
 
 
 def _raise_download_error(error: Exception) -> None:
-    if isinstance(error, DownloadCanceled):
-        raise error
-    if isinstance(error, OSError) and error.errno == errno.ENOSPC:
-        raise error
+    preserved = _preserved_error(exception_chain(error))
+    if preserved is not None:
+        raise preserved
     raise translated_error(error, MediaDownloadError) from None
+
+
+def _preserved_error(errors) -> Exception | None:
+    for error in errors:
+        if isinstance(error, DownloadCanceled) or _is_disk_full(error):
+            return error
+    return None
+
+
+def _is_disk_full(error: Exception) -> bool:
+    return isinstance(error, OSError) and error.errno == errno.ENOSPC

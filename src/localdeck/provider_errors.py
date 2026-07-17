@@ -1,5 +1,7 @@
 from collections.abc import Callable
 
+from yt_dlp.utils import DownloadError
+
 _AUTH_CHANGED = (
     "po token",
     "visitor data",
@@ -27,17 +29,38 @@ class NetworkUnavailable(LibraryUnavailable):
     pass
 
 
+def exception_chain(error: Exception):
+    pending, seen = [error], set()
+    while pending:
+        current = pending.pop()
+        if id(current) not in seen:
+            seen.add(id(current))
+            pending.extend(_linked_errors(current))
+            yield current
+
+
+def _linked_errors(error: Exception) -> list[Exception]:
+    linked = [error.__cause__, error.__context__]
+    if isinstance(error, DownloadError) and isinstance(error.exc_info, tuple):
+        linked.append(error.exc_info[1])
+    return [item for item in linked if isinstance(item, Exception)]
+
+
 def classified_error(error: Exception) -> LibraryUnavailable | None:
-    message = str(error).lower()
-    if any(token in message for token in _AUTH_CHANGED):
+    messages = tuple(str(item).lower() for item in exception_chain(error))
+    if _contains(messages, _AUTH_CHANGED):
         return ProviderAuthChanged("Provider authentication changed")
-    if any(token in message for token in _SESSION_EXPIRED):
+    if _contains(messages, _SESSION_EXPIRED):
         return SessionExpired("Chrome session expired")
-    return _network_error(message)
+    return _network_error(messages)
 
 
-def _network_error(message: str) -> NetworkUnavailable | None:
-    if any(token in message for token in _NETWORK_DOWN):
+def _contains(messages: tuple[str, ...], tokens: tuple[str, ...]) -> bool:
+    return any(token in message for message in messages for token in tokens)
+
+
+def _network_error(messages: tuple[str, ...]) -> NetworkUnavailable | None:
+    if _contains(messages, _NETWORK_DOWN):
         return NetworkUnavailable("Network unavailable")
     return None
 

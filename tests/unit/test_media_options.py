@@ -1,8 +1,11 @@
 import errno
+import os
 from pathlib import Path
 from threading import Event
 
 import pytest
+from mutagen.id3 import ID3
+from yt_dlp.utils import DownloadError
 
 from localdeck.media import (
     DownloadCanceled,
@@ -62,7 +65,9 @@ def test_postprocessor_hook_raises_when_canceled(tmp_path):
 def test_downloader_publishes_mp3_and_cleans_temporary_directory(tmp_path):
     fake = FakeYdl(_write_mp3)
     result = MediaDownloader(fake).download(SONG, _profile(), tmp_path, lambda event: None, Event())
-    assert (result.name, result.read_bytes()) == ("Artista - Faixa.mp3", b"mp3")
+    assert result.name == "Artista - Faixa.mp3"
+    assert result.read_bytes().endswith(b"mp3")
+    assert ID3(result).getall("TXXX:LOCALDECK_ID")[0].text == ["song-1"]
     assert list(tmp_path.iterdir()) == [result]
 
 
@@ -73,6 +78,15 @@ def test_downloader_never_overwrites_existing_file(tmp_path):
     result = downloader.download(SONG, _profile(), tmp_path, lambda event: None, Event())
     assert existing.read_bytes() == b"original"
     assert result.name == "Artista - Faixa [song1].mp3"
+
+
+def test_downloader_syncs_tagged_source_and_final_before_return(tmp_path, monkeypatch):
+    events = []
+    _record_publish_order(monkeypatch, events)
+    MediaDownloader(FakeYdl(_write_mp3)).download(
+        SONG, _profile(), tmp_path, lambda event: None, Event()
+    )
+    assert events == ["file:source", "link", "file:final", "directory"]
 
 
 def test_downloader_cleans_partial_after_failure_without_leaking_details(tmp_path):
@@ -89,6 +103,23 @@ def test_downloader_preserves_disk_full(tmp_path):
     with pytest.raises(OSError) as caught:
         downloader.download(SONG, _profile(), tmp_path, lambda event: None, Event())
     assert caught.value.errno == errno.ENOSPC
+
+
+def test_downloader_preserves_disk_full_from_download_error_exc_info(tmp_path):
+    disk_full = OSError(errno.ENOSPC, "secret path")
+    wrapped = DownloadError("download failed", (OSError, disk_full, None))
+    with pytest.raises(OSError) as caught:
+        _download(MediaDownloader(FakeYdl(_raising_error(wrapped))), tmp_path, Event())
+    assert caught.value is disk_full
+
+
+def test_downloader_preserves_wrapped_cancellation_with_cycle(tmp_path):
+    canceled = DownloadCanceled("cancelado pelo usuário")
+    wrapped = DownloadError("download failed", (DownloadCanceled, canceled, None))
+    wrapped.__cause__ = wrapped
+    with pytest.raises(DownloadCanceled) as caught:
+        _download(MediaDownloader(FakeYdl(_raising_error(wrapped))), tmp_path, Event())
+    assert caught.value is canceled
 
 
 def test_downloader_rejects_missing_mp3_and_leaves_no_final_file(tmp_path):
@@ -188,6 +219,13 @@ def _raising(message):
     return action
 
 
+def _raising_error(error):
+    def action(_options, _urls):
+        raise error
+
+    return action
+
+
 def _raising_os_error():
     def action(_options, _urls):
         raise OSError(errno.ENOSPC, "secret path")
@@ -201,3 +239,24 @@ def _download(downloader, root, cancel):
 
 def _profile():
     return ChromeProfile("Default", "Pessoal", Path("/chrome/Default"))
+
+
+def _record_publish_order(monkeypatch, events):
+    link = os.link
+    monkeypatch.setattr("localdeck.media._sync_file", _sync_event(events), raising=False)
+    monkeypatch.setattr(
+        "localdeck.media._sync_directory", lambda _path: events.append("directory"), raising=False
+    )
+    monkeypatch.setattr("localdeck.media.os.link", _link_event(link, events))
+
+
+def _sync_event(events):
+    return lambda path: events.append("file:source" if path.name == "song-1.mp3" else "file:final")
+
+
+def _link_event(link, events):
+    def record(source, target):
+        events.append("link")
+        return link(source, target)
+
+    return record

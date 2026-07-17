@@ -20,6 +20,7 @@ FIXTURE_METADATA = {
     "album": "Fixture",
     "ext": "wav",
 }
+EXPECTED_EASY_TAGS = (["Faixa de teste"], ["LocalDeck"], ["Fixture"])
 
 
 def _fixture_info(song_id):
@@ -65,3 +66,10 @@ def test_local_mp3_has_bitrate_and_tags(local_mp3):
 def test_local_mp3_has_embedded_cover(local_mp3):
     tags = ID3(local_mp3)
     assert any(isinstance(frame, APIC) for frame in tags.values())
+
+
+def test_local_mp3_preserves_metadata_cover_and_adds_stable_id(local_mp3):
+    easy, tags = MP3(local_mp3, ID3=EasyID3), ID3(local_mp3)
+    assert (easy["title"], easy["artist"], easy["album"]) == EXPECTED_EASY_TAGS
+    assert any(isinstance(frame, APIC) for frame in tags.values())
+    assert tags.getall("TXXX:LOCALDECK_ID")[0].text == ["fixture"]
