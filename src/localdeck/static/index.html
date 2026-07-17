@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="localdeck-token" content="{{LOCALDECK_TOKEN}}">
+    <title>LocalDeck — suas curtidas, na sua pasta</title>
+    <link rel="stylesheet" href="/static/css/tokens.css">
+    <link rel="stylesheet" href="/static/css/base.css">
+    <link rel="stylesheet" href="/static/css/layout.css">
+    <link rel="stylesheet" href="/static/css/components.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#catalogo">Ir para o catálogo</a>
+    <header class="masthead">
+      <a class="wordmark" href="#catalogo" aria-label="LocalDeck, início">Local<span>Deck</span></a>
+      <p class="masthead__line">Curtidas do YouTube Music · MP3 320 kbps</p>
+      <p class="system-state" id="system-state"><span aria-hidden="true"></span>Verificando sistema</p>
+    </header>
+
+    <main class="workspace">
+      <section class="catalog" id="catalogo" aria-labelledby="catalog-title" tabindex="-1">
+        <header class="catalog__header">
+          <div>
+            <p class="eyebrow">Biblioteca local</p>
+            <h1 id="catalog-title">Músicas que gostei</h1>
+          </div>
+          <p class="catalog__count" id="catalog-count">00 faixas</p>
+        </header>
+
+        <div class="filters" aria-label="Filtros da biblioteca">
+          <label class="search-control">
+            <span>Pesquisar biblioteca</span>
+            <input type="search" id="search" placeholder="Título ou artista" autocomplete="off">
+          </label>
+          <label class="filter-control">
+            <span>Exibir</span>
+            <select id="state-filter">
+              <option value="all">Todas as faixas</option>
+              <option value="selected">Selecionadas</option>
+              <option value="downloaded">Já baixadas</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="empty-state" id="empty-state">
+          <p class="empty-state__mark" aria-hidden="true">▶</p>
+          <h2>Seu catálogo começa aqui</h2>
+          <p>Carregue suas curtidas para escolher o que vai para a pasta.</p>
+          <button class="button button--primary" id="load-library">Carregar minhas curtidas</button>
+        </div>
+
+        <div class="track-table" id="track-table" hidden>
+          <table>
+            <thead>
+              <tr><th scope="col">Sel.</th><th scope="col">Faixa</th><th scope="col">Artista</th><th scope="col">Tempo</th><th scope="col">Estado</th></tr>
+            </thead>
+            <tbody id="songs"></tbody>
+          </table>
+        </div>
+
+        <section class="queue" id="queue" aria-labelledby="queue-title" aria-live="polite" hidden>
+          <header class="queue__header">
+            <div><p class="eyebrow">Fila ativa</p><h2 id="queue-title">Transferência em andamento</h2></div>
+            <button class="button button--quiet" id="cancel-job">Cancelar</button>
+          </header>
+          <div class="transfer-ruler" aria-hidden="true"><span class="playhead"></span></div>
+          <ol class="queue__items" id="queue-items"></ol>
+        </section>
+
+        <section class="summary" id="summary" aria-labelledby="summary-title" aria-live="polite" hidden>
+          <p class="eyebrow">Resumo</p>
+          <h2 id="summary-title">Transferência concluída</h2>
+          <p id="summary-copy"></p>
+          <button class="button button--secondary" id="retry-failures">Repetir falhas</button>
+        </section>
+      </section>
+
+      <aside class="transfer-deck" aria-label="Transfer Deck">
+        <header class="deck-heading">
+          <p class="eyebrow">Transfer Deck</p>
+          <p>Manual</p>
+        </header>
+        <section class="deck-step" aria-labelledby="source-label">
+          <p class="deck-step__number">A</p>
+          <div><h2 id="source-label">Fonte</h2><p id="profile-name">Perfil do Chrome</p></div>
+          <span class="status-tag" id="source-status">Aguardando</span>
+        </section>
+        <div class="deck-line" aria-hidden="true"><span></span></div>
+        <section class="deck-step" aria-labelledby="destination-label">
+          <p class="deck-step__number">B</p>
+          <div><h2 id="destination-label">Destino</h2><p id="destination-name">Nenhuma pasta</p></div>
+          <button class="text-action" id="choose-destination">Escolher pasta</button>
+        </section>
+        <dl class="deck-readout">
+          <div><dt>Selecionadas</dt><dd id="selection-count">00</dd></div>
+          <div><dt>Saída</dt><dd>MP3 · 320</dd></div>
+        </dl>
+        <div class="deck-actions">
+          <button class="button button--primary" id="download-selected" disabled>Baixar 0 selecionadas</button>
+          <button class="button button--secondary" id="sync-new" disabled>Sincronizar novas</button>
+        </div>
+        <p class="deck-note">A sincronização sempre mostra uma prévia antes de começar.</p>
+      </aside>
+    </main>
+
+    <dialog class="sync-dialog" id="sync-dialog" aria-labelledby="sync-title">
+      <form method="dialog">
+        <p class="eyebrow">Prévia incremental</p>
+        <h2 id="sync-title">Confirmar sincronização</h2>
+        <p id="sync-count">Nenhuma faixa nova.</p>
+        <div class="dialog-actions">
+          <button class="button button--quiet" value="cancel">Voltar</button>
+          <button class="button button--primary" id="confirm-sync" value="default">Confirmar downloads</button>
+        </div>
+      </form>
+    </dialog>
+    <p class="toast" id="error-message" role="alert" hidden></p>
+    <script type="module" src="/static/js/app.js"></script>
+  </body>
+</html>

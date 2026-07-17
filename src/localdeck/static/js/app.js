@@ -1,0 +1,146 @@
+import {api, jobEvents, post} from "./api.js";
+import {getState, selectedSongs, set, subscribe, toggleSong} from "./store.js";
+import {render} from "./render.js";
+
+const byId = (id) => document.getElementById(id);
+
+function message(error) {
+  return error?.message || error?.detail || "A ação não foi concluída. Tente novamente.";
+}
+
+async function run(action) {
+  set({error: null});
+  try { return await action();
+  } catch (error) {
+    set({error: message(error)});
+  }
+}
+
+function songsFrom(payload) {
+  return Array.isArray(payload) ? payload : payload.songs || [];
+}
+
+function profilesFrom(payload) {
+  return Array.isArray(payload) ? payload : payload.profiles || [];
+}
+
+async function bootstrap() {
+  const [status, profiles] = await Promise.all([api("/api/status"), api("/api/profiles")]);
+  set({status, profile: profilesFrom(profiles)[0] || null});
+}
+
+async function loadLibrary() {
+  const profile_key = getState().profile?.key;
+  const payload = await api("/api/library/load", post({profile_key}));
+  set({songs: songsFrom(payload), selection: new Set()});
+}
+
+async function chooseDestination() {
+  const destination = await api("/api/destinations/choose", post());
+  set({destination});
+  return destination;
+}
+
+async function activeDestination() {
+  const destination = getState().destination || await chooseDestination();
+  return {destination_id: destination.id};
+}
+
+function queued(jobId, items) {
+  return {id: jobId, items: items.map((song) => ({song, state: "queued"})), terminal: false};
+}
+
+function streamFailure(stream) {
+  stream.close();
+}
+
+function watchJob(jobId, items) {
+  set({job: queued(jobId, items), notice: null});
+  return jobEvents(jobId, (job) => set({job}), streamFailure);
+}
+
+async function startManual() {
+  const items = selectedSongs();
+  const destination = await activeDestination();
+  const result = await api("/api/jobs/manual", post({...destination, ids: items.map((item) => item.id)}));
+  watchJob(result.job_id, items);
+}
+
+function previewSongs(preview) {
+  return getState().songs.filter((song) => preview.ids.includes(song.id));
+}
+
+function showSyncDialog(count) {
+  if (count === 0) return set({job: null, notice: "Sua pasta já está sincronizada"});
+  set({notice: null});
+  byId("sync-count").textContent = `${count} novas faixas estão prontas para baixar.`;
+  byId("confirm-sync").textContent = `Confirmar ${count} downloads`;
+  byId("sync-dialog").showModal();
+}
+
+async function previewIncremental() {
+  const preview = await api("/api/jobs/incremental/preview", post(await activeDestination()));
+  set({preview});
+  showSyncDialog(preview.count);
+}
+
+async function confirmIncremental(event) {
+  event.preventDefault();
+  byId("sync-dialog").close();
+  const result = await api("/api/jobs/incremental", post(await activeDestination()));
+  watchJob(result.job_id, previewSongs(getState().preview));
+}
+
+async function cancelJob() {
+  const id = getState().job?.id;
+  if (id) await api(`/api/jobs/${id}/cancel`, post());
+}
+
+async function retryFailures() {
+  const id = getState().job?.id;
+  const result = await api(`/api/jobs/${id}/retry`, post());
+  watchJob(result.job_id, jobFailures());
+}
+
+function jobFailures() {
+  return getState().job.items.filter((item) => item.state === "failed").map((item) => item.song);
+}
+
+function bindButtons() {
+  byId("load-library").addEventListener("click", () => run(loadLibrary));
+  byId("choose-destination").addEventListener("click", () => run(chooseDestination));
+  byId("download-selected").addEventListener("click", () => run(startManual));
+  byId("sync-new").addEventListener("click", () => run(previewIncremental));
+}
+
+function bindJobButtons() {
+  byId("confirm-sync").addEventListener("click", (event) => run(() => confirmIncremental(event)));
+  byId("cancel-job").addEventListener("click", () => run(cancelJob));
+  byId("retry-failures").addEventListener("click", () => run(retryFailures));
+}
+
+function bindFilters() {
+  byId("search").addEventListener("input", (event) => set({query: event.target.value}));
+  byId("state-filter").addEventListener("change", (event) => set({filter: event.target.value}));
+}
+
+function bindSelection() {
+  byId("songs").addEventListener("change", (event) => {
+    if (event.target.matches("[data-song-id]")) toggleSong(event.target.dataset.songId, event.target.checked);
+  });
+}
+
+function bindControls() {
+  bindJobButtons();
+  bindFilters();
+  bindSelection();
+}
+
+function start() {
+  subscribe(render);
+  bindButtons();
+  bindControls();
+  run(bootstrap);
+}
+
+start();
