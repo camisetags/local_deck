@@ -983,7 +983,7 @@ git diff --check
 
 Expected: Ruff sem erros, todos os testes não reais PASS, OpenSpec válido e nenhum erro de whitespace.
 
-- [ ] 10.6 Fazer teste manual de aceite e commitar
+- [x] 10.6 Fazer teste manual de aceite e commitar
 
 Aceite manual: abrir `./start.command`, escolher pasta, carregar curtidas, baixar uma seleção autorizada, confirmar tags/capa, executar sincronização e verificar que nenhum arquivo é duplicado ou apagado.
 
