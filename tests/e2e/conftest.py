@@ -2,136 +2,121 @@ import json
 import socket
 import threading
 import time
-from pathlib import Path
+from contextlib import contextmanager
+from dataclasses import asdict
 
 import httpx
 import pytest
 import uvicorn
-from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
 from playwright.sync_api import sync_playwright
 
-ROOT = Path(__file__).parents[2]
-STATIC = ROOT / "src/localdeck/static"
-TOKEN = "e2e-local-token"
+from localdeck.app import create_app
+from localdeck.destination import DestinationView, UnknownDestination
+from localdeck.models import ChromeProfile, PrerequisiteStatus, Song
+from localdeck.services import Services
+
 SONGS = [
-    {"id": "after-dark", "title": "After Dark", "artist": "Mr.Kitty", "duration_seconds": 257},
-    {"id": "midnight-city", "title": "Midnight City", "artist": "M83", "duration_seconds": 244},
-    {"id": "intro", "title": "Intro", "artist": "The xx", "duration_seconds": 127},
+    Song(
+        "after-dark",
+        "https://example.test/after-dark",
+        "After Dark",
+        "Mr.Kitty",
+        duration_seconds=257,
+    ),
+    Song(
+        "midnight-city",
+        "https://example.test/midnight-city",
+        "Midnight City",
+        "M83",
+        duration_seconds=244,
+    ),
+    Song("intro", "https://example.test/intro", "Intro", "The xx", duration_seconds=127),
 ]
+
+
+class FakeLibrary:
+    def fetch(self, _profile):
+        return SONGS
+
+
+class FakeDestinations:
+    def __init__(self, root):
+        self.root = root
+
+    def choose(self):
+        return DestinationView("music", "Músicas")
+
+    def resolve(self, destination_id):
+        if destination_id != "music":
+            raise UnknownDestination("destino desconhecido")
+        return self.root
+
+
+class FakeJobs:
+    async def start(self, _songs, _context):
+        return "job-1"
+
+    def cancel(self, _job_id):
+        return None
+
+    async def retry_failed(self, _job_id):
+        return "job-1"
+
+    def snapshot(self, job_id):
+        if job_id != "job-1":
+            raise KeyError(job_id)
+        return None
+
+    async def events(self, job_id):
+        yield event_payload(job_id)
+
+
+def event_payload(job_id):
+    item = {"song": asdict(SONGS[0]), "state": "active", "progress": {"percent": 42.5}}
+    snapshot = {"id": job_id, "items": [item], "terminal": False}
+    return f"data: {json.dumps(snapshot)}\n\n"
+
+
+def browser_page(browser):
+    page = browser.new_page(viewport={"width": 1440, "height": 1000})
+    page.set_default_timeout(5000)
+    return page
 
 
 @pytest.fixture
 def page():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome")
-        current = browser.new_page(viewport={"width": 1440, "height": 1000})
-        current.set_default_timeout(5000)
-        yield current
-        browser.close()
+        try:
+            yield browser_page(browser)
+        finally:
+            browser.close()
 
 
-def index_response():
-    path = STATIC / "index.html"
-    if not path.exists():
-        return HTMLResponse("Interface ausente", status_code=404)
-    token = f'<meta name="localdeck-token" content="{TOKEN}">'
-    return HTMLResponse(path.read_text().replace("</head>", f"{token}</head>", 1))
+def ready_status():
+    return PrerequisiteStatus(True, True, True)
 
 
-def event_payload():
-    item = {"song": SONGS[0], "state": "active", "progress": {"percent": 42.5}}
-    snapshot = {"id": "job-1", "items": [item], "terminal": False}
-    yield f"data: {json.dumps(snapshot)}\n\n"
+def write_history(root):
+    directory = root / ".localdeck"
+    directory.mkdir()
+    payload = {"version": 1, "completed": ["intro"]}
+    (directory / "history.json").write_text(json.dumps(payload))
 
 
-def create_app(_fake_services):
-    app = FastAPI()
-    add_routes(app)
-    if STATIC.exists():
-        app.mount("/static", StaticFiles(directory=STATIC), name="static")
-    return app
-
-
-def add_routes(app):
-    app.add_api_route("/", index_response, methods=["GET"])
-    app.add_api_route("/api/status", status_response, methods=["GET"])
-    app.add_api_route("/api/profiles", profiles_response, methods=["GET"])
-    add_mutation_routes(app)
-
-
-def add_mutation_routes(app):
-    app.add_api_route("/api/library/load", library_response, methods=["POST"])
-    app.add_api_route("/api/destinations/choose", destination_response, methods=["POST"])
-    app.add_api_route("/api/jobs/incremental/preview", preview_response, methods=["POST"])
-    add_job_routes(app)
-
-
-def add_job_routes(app):
-    app.add_api_route("/api/jobs/manual", job_response, methods=["POST"])
-    app.add_api_route("/api/jobs/incremental", incremental_response, methods=["POST"])
-    app.add_api_route("/api/jobs/{job_id}/cancel", job_response, methods=["POST"])
-    app.add_api_route("/api/jobs/{job_id}/retry", job_response, methods=["POST"])
-    app.add_api_route("/api/jobs/{job_id}/events", events_response, methods=["GET"])
-
-
-def status_response():
-    return {"python": True, "chrome": True, "ffmpeg": True, "library_loaded": False}
-
-
-def profiles_response():
-    return [{"key": "Default", "name": "Perfil principal"}]
-
-
-def library_response(request: Request):
-    return secured(request, {"songs": SONGS})
-
-
-def destination_response(request: Request):
-    return secured(request, {"id": "music", "name": "Músicas"})
-
-
-def job_response(request: Request):
-    return secured(request, {"job_id": "job-1"})
-
-
-async def incremental_response(request: Request):
-    if request.headers.get("x-localdeck-token") != TOKEN:
-        return secured(request, {})
-    body = await request.json()
-    if body.get("confirmed") is not True:
-        return JSONResponse({"error": {"message": "Confirmação obrigatória"}}, status_code=422)
-    return {"job_id": "job-1"}
-
-
-def preview_response(request: Request):
-    return secured(request, {"count": 2, "ids": ["after-dark", "midnight-city"]})
-
-
-def events_response(job_id: str):
-    del job_id
-    return StreamingResponse(event_payload(), media_type="text/event-stream")
-
-
-def secured(request, payload):
-    if request.headers.get("x-localdeck-token") == TOKEN:
-        return payload
-    return JSONResponse({"detail": "não autorizado"}, status_code=403)
+@pytest.fixture
+def fake_services(tmp_path):
+    write_history(tmp_path)
+    profile = ChromeProfile("Default", "Perfil principal", tmp_path / "Chrome")
+    return Services(
+        lambda: (profile,), FakeLibrary(), FakeDestinations(tmp_path), FakeJobs(), ready_status
+    )
 
 
 def free_port():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
-
-
-def wait_ready(url):
-    for _ in range(50):
-        if ready(url):
-            return
-        time.sleep(0.05)
-    raise RuntimeError("Servidor E2E não iniciou")
 
 
 def ready(url):
@@ -141,19 +126,12 @@ def ready(url):
         return False
 
 
-@pytest.fixture
-def fake_services():
-    return object()
-
-
-@pytest.fixture
-def localdeck_server(fake_services):
-    port = free_port()
-    server, thread = start_server(fake_services, port)
-    url = f"http://127.0.0.1:{port}"
-    wait_ready(url)
-    yield url
-    stop_server(server, thread)
+def wait_ready(url):
+    for _ in range(50):
+        if ready(url):
+            return
+        time.sleep(0.05)
+    raise RuntimeError("Servidor E2E não iniciou")
 
 
 def server_config(fake_services, port):
@@ -171,3 +149,25 @@ def start_server(fake_services, port):
 def stop_server(server, thread):
     server.should_exit = True
     thread.join(timeout=5)
+
+
+def start_endpoint(fake_services, port):
+    server, thread = start_server(fake_services, port)
+    url = f"http://127.0.0.1:{port}"
+    wait_ready(url)
+    return server, thread, url
+
+
+@contextmanager
+def running_server(fake_services, port):
+    server, thread, url = start_endpoint(fake_services, port)
+    try:
+        yield url
+    finally:
+        stop_server(server, thread)
+
+
+@pytest.fixture
+def localdeck_server(fake_services):
+    with running_server(fake_services, free_port()) as url:
+        yield url

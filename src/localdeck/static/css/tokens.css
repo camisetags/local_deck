@@ -30,5 +30,5 @@
   --font-body: "Instrument Sans", sans-serif;
   --font-data: "IBM Plex Mono", monospace;
   --line: color-mix(in srgb, var(--ink-navy) 18%, transparent);
-  --shadow: 0 18px 60px rgb(11 21 53 / 10%);
+  --shadow: 0 18px 60px color-mix(in srgb, var(--ink-navy) 10%, transparent);
 }

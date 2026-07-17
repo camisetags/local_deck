@@ -2,10 +2,13 @@ import json
 import re
 from pathlib import Path
 
+import httpx
 from playwright.sync_api import expect
 
 ROOT = Path(__file__).parents[2]
 VISUALS = ROOT / ".superpowers/sdd/screenshots"
+CANONICAL_COLORS = {"#e9edf5", "#f9fbff", "#284ef5", "#ff693d", "#0b1535", "#a8ffdc"}
+COLOR_FUNCTION = re.compile(r"\b(?:rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch)\(")
 
 
 def load_library(page, localdeck_server):
@@ -32,10 +35,47 @@ def test_user_selects_and_starts_manual_download(page, localdeck_server):
 def test_backend_injects_single_real_token(page, localdeck_server):
     page.goto(localdeck_server)
     tokens = page.locator('meta[name="localdeck-token"]')
-    assert tokens.count() == 1
-    assert tokens.get_attribute("content") == "e2e-local-token"
+    assert tokens.count() == 1 and len(tokens.get_attribute("content")) >= 32
     page.get_by_role("button", name="Carregar minhas curtidas").click()
     expect(page.get_by_text("After Dark", exact=True)).to_be_visible()
+
+
+def test_e2e_fixture_uses_factory_and_finally():
+    source = (ROOT / "tests/e2e/conftest.py").read_text()
+    assert "from localdeck.app import create_app" in source
+    assert "FastAPI()" not in source and "add_api_route" not in source
+    assert "finally:" in source
+
+
+def test_real_factory_rejects_untrusted_host(localdeck_server):
+    response = httpx.get(f"{localdeck_server}/api/status", headers={"Host": "remote.test"})
+    assert response.status_code == 400
+
+
+def mutation_status(endpoint, headers):
+    body = {"profile_key": "Default"}
+    return httpx.post(endpoint, headers=headers, json=body).status_code
+
+
+def test_mutations_require_origin_and_injected_token(page, localdeck_server):
+    page.goto(localdeck_server)
+    token = page.locator('meta[name="localdeck-token"]').get_attribute("content")
+    endpoint = f"{localdeck_server}/api/library/load"
+    origin_only = mutation_status(endpoint, {"Origin": localdeck_server})
+    token_only = mutation_status(endpoint, {"X-LocalDeck-Token": token})
+    assert (origin_only, token_only) == (403, 403)
+
+
+def test_event_stream_get_needs_no_token(localdeck_server):
+    response = httpx.get(f"{localdeck_server}/api/jobs/job-1/events")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+
+
+def test_real_factory_mounts_static_assets(localdeck_server):
+    response = httpx.get(f"{localdeck_server}/static/css/tokens.css")
+    assert response.status_code == 200
+    assert "--case-silver" in response.text
 
 
 def test_user_searches_loaded_library(page, localdeck_server):
@@ -182,8 +222,9 @@ def interface_css():
 
 def test_css_uses_only_approved_palette_sources():
     css = interface_css()
-    assert "#13835a" not in css
-    assert re.search(r":\s*white(?:[;}])", css) is None
+    assert set(re.findall(r"#[0-9a-fA-F]{6}\b", css)) == CANONICAL_COLORS
+    assert len(re.findall(r"#[0-9a-fA-F]{6}\b", css)) == len(CANONICAL_COLORS)
+    assert COLOR_FUNCTION.search(css) is None
 
 
 def test_catalog_layout_has_no_horizontal_overflow(page, localdeck_server):
