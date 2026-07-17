@@ -898,7 +898,7 @@ git commit -m "feat: polish responsive and accessible LocalDeck states"
 - Produces: `localdeck` e `./start.command` como formas equivalentes de iniciar.
 - Produces: servidor Uvicorn fixado em `127.0.0.1` com navegador aberto após startup.
 
-- [ ] 10.1 Escrever teste que fixa host e impede inicialização fora da `.venv`
+- [x] 10.1 Escrever teste que fixa host e impede inicialização fora da `.venv`
 
 ```python
 def test_server_config_is_loopback():
@@ -916,7 +916,7 @@ Run: `.venv/bin/python -m pytest tests/integration/test_startup.py -v`
 
 Expected: FAIL até `main.py` existir.
 
-- [ ] 10.2 Implementar entry point e inicializador clicável
+- [x] 10.2 Implementar entry point e inicializador clicável
 
 ```python
 def main():
@@ -940,7 +940,7 @@ fi
 exec .venv/bin/python -m localdeck.main
 ```
 
-- [ ] 10.3 Documentar instalação isolada e FFmpeg ausente neste Mac
+- [x] 10.3 Documentar instalação isolada e FFmpeg ausente neste Mac
 
 README deve conter exatamente o fluxo:
 
@@ -954,7 +954,7 @@ brew install ffmpeg
 
 Explicar que Chrome precisa estar autenticado, o app só usa loopback, cookies não são copiados, histórico fica em `.localdeck/` dentro do destino e 320 kbps não aumenta a fidelidade da fonte.
 
-- [ ] 10.4 Criar smoke test real opt-in de uma única faixa
+- [x] 10.4 Criar smoke test real opt-in de uma única faixa
 
 ```python
 @pytest.mark.real
@@ -967,7 +967,7 @@ def test_real_profile_lists_and_downloads_one_authorized_track(real_services, tm
 
 Executar somente após confirmação explícita do usuário: `.venv/bin/python -m pytest -m real tests/real/test_real_smoke.py -v -s`.
 
-- [ ] 10.5 Executar verificação final completa
+- [x] 10.5 Executar verificação final completa
 
 Run:
 
