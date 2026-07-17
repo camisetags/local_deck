@@ -706,7 +706,7 @@ git commit -m "feat: expose protected loopback API"
 - Consumes: os endpoints e eventos definidos na tarefa 7.
 - Produces: ações visíveis `Baixar selecionadas`, `Sincronizar novas`, `Cancelar` e `Repetir falhas`.
 
-- [ ] 8.1 Adicionar fontes locais e suas licenças
+- [x] 8.1 Adicionar fontes locais e suas licenças
 
 Criar `scripts/fetch_fonts.py` com URLs oficiais e destinos exatos:
 
@@ -739,7 +739,7 @@ src/localdeck/static/fonts/OFL-IBMPlex.txt
 
 Verificar que CSS referencia somente `/static/fonts/...` e que `rg -n "fonts\.googleapis|fonts\.gstatic" src` não encontra resultados.
 
-- [ ] 8.2 Escrever o E2E que falha para carregar e selecionar a biblioteca
+- [x] 8.2 Escrever o E2E que falha para carregar e selecionar a biblioteca
 
 ```python
 def test_user_selects_and_starts_manual_download(page, localdeck_server):
@@ -756,7 +756,7 @@ Expected: FAIL porque a interface ainda não existe.
 
 Em `tests/e2e/conftest.py`, criar fixture `page` com `sync_playwright()`, `p.chromium.launch(channel="chrome")` e fechamento em `finally`; criar `localdeck_server` com `create_app(fake_services)` em porta livre e aguardar `/api/status` antes do yield.
 
-- [ ] 8.3 Implementar estrutura semântica e tokens exatos
+- [x] 8.3 Implementar estrutura semântica e tokens exatos
 
 ```css
 :root {
@@ -771,7 +771,7 @@ Em `tests/e2e/conftest.py`, criar fixture `page` com `sync_playwright()`, `p.chr
 
 `index.html` conterá header, `<aside aria-label="Transfer Deck">`, filtros, tabela/lista, fila com `aria-live="polite"`, diálogo de confirmação incremental e região de resumo. O catálogo será o primeiro destino de skip link.
 
-- [ ] 8.4 Implementar store, API e renderização sem HTML inseguro
+- [x] 8.4 Implementar store, API e renderização sem HTML inseguro
 
 ```javascript
 export async function api(path, options = {}) {
@@ -785,7 +785,7 @@ export async function api(path, options = {}) {
 
 Criar elementos com `document.createElement` e `textContent`; não inserir metadados de música por `innerHTML`. `store.js` mantém perfil, destino, músicas, seleção, preview e job; `render.js` deriva contagens, rótulos e estados do store.
 
-- [ ] 8.5 Implementar fluxo incremental com confirmação explícita
+- [x] 8.5 Implementar fluxo incremental com confirmação explícita
 
 ```javascript
 async function previewIncremental() {
@@ -802,7 +802,7 @@ async function confirmIncremental() {
 
 O primeiro clique somente abre o diálogo com a quantidade; o segundo inicia. Se `count === 0`, mostrar “Sua pasta já está sincronizada” e não abrir fila.
 
-- [ ] 8.6 Rodar fluxo principal e commitar
+- [x] 8.6 Rodar fluxo principal e commitar
 
 Run: `.venv/bin/python -m pytest tests/e2e/test_library_flow.py -v`
 
