@@ -534,7 +534,7 @@ git commit -m "feat: convert downloads to tagged 320 kbps MP3"
 - Define: `DownloadContext(profile: ChromeProfile, root: Path, history: History)`.
 - Define: `JobSnapshot(id: str, items: tuple[JobItem, ...], terminal: bool)`.
 
-- [ ] 6.1 Escrever teste de isolamento de falha e ordem serial
+- [x] 6.1 Escrever teste de isolamento de falha e ordem serial
 
 ```python
 @pytest.mark.asyncio
@@ -549,7 +549,7 @@ Run: `.venv/bin/python -m pytest tests/unit/test_jobs.py -v`
 
 Expected: FAIL porque `JobManager` ainda não existe.
 
-- [ ] 6.2 Implementar estado e worker de uma faixa por vez
+- [x] 6.2 Implementar estado e worker de uma faixa por vez
 
 ```python
 async def _run(self, job):
@@ -563,7 +563,7 @@ async def _run(self, job):
 
 `_run_item` muda `queued → active → completed/failed/canceled`, executa mídia via `asyncio.to_thread` e registra histórico somente após retorno de `Path`.
 
-- [ ] 6.3 Escrever e satisfazer testes de cancelamento e repetição
+- [x] 6.3 Escrever e satisfazer testes de cancelamento e repetição
 
 ```python
 @pytest.mark.asyncio
@@ -577,7 +577,7 @@ Run: `.venv/bin/python -m pytest tests/unit/test_jobs.py -v`
 
 Expected: PASS para cancelamento ativo, pendentes cancelados, concluídos preservados e retry seletivo.
 
-- [ ] 6.4 Implementar stream SSE com snapshot inicial e heartbeats
+- [x] 6.4 Implementar stream SSE com snapshot inicial e heartbeats
 
 ```python
 async def events(self, job_id):
@@ -590,7 +590,7 @@ async def events(self, job_id):
 
 No timeout, emitir comentário SSE `: heartbeat\n\n`; remover subscriber em `finally` para evitar vazamento.
 
-- [ ] 6.5 Rodar testes da fila e commitar
+- [x] 6.5 Rodar testes da fila e commitar
 
 Run: `.venv/bin/python -m pytest tests/unit/test_jobs.py -v`
 
