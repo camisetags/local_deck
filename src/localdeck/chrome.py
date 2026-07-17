@@ -28,26 +28,36 @@ def _read_state(path: Path) -> dict[str, Any]:
     return state
 
 
+def _field(source: dict[str, Any], key: str, expected: type, fallback: Any) -> Any:
+    if key not in source:
+        return fallback
+    value = source[key]
+    if not isinstance(value, expected):
+        raise ProfileDiscoveryError("O estado de perfis do Chrome contém dados inválidos")
+    return value
+
+
 def _profile_keys(profile_state: dict[str, Any], cache: dict[str, Any]) -> list[str]:
-    recent = profile_state.get("last_active_profiles", [])
-    recent = recent if isinstance(recent, list) else []
-    ordered = list(dict.fromkeys(key for key in recent if isinstance(key, str) and key in cache))
+    recent = _field(profile_state, "last_active_profiles", list, [])
+    if not all(isinstance(key, str) for key in recent):
+        raise ProfileDiscoveryError("O estado de perfis do Chrome contém dados inválidos")
+    ordered = list(dict.fromkeys(key for key in recent if key in cache))
     ordered.extend(sorted(key for key in cache if key not in ordered))
     return ordered
 
 
-def _details(value: Any) -> dict[str, Any]:
-    return value if isinstance(value, dict) else {}
+def _validate_cache(cache: dict[str, Any]) -> None:
+    if not all(isinstance(details, dict) for details in cache.values()):
+        raise ProfileDiscoveryError("O estado de perfis do Chrome contém dados inválidos")
 
 
 def _profiles(keys: list[str], cache: dict[str, Any], root: Path) -> tuple[ChromeProfile, ...]:
-    return tuple(_profile(key, _details(cache[key]), root) for key in keys)
+    return tuple(_profile(key, cache[key], root) for key in keys)
 
 
 def list_profiles(chrome_root: Path) -> tuple[ChromeProfile, ...]:
     state = _read_state(chrome_root / "Local State")
-    profile_state = state.get("profile", {})
-    profile_state = profile_state if isinstance(profile_state, dict) else {}
-    cache = profile_state.get("info_cache", {})
-    cache = cache if isinstance(cache, dict) else {}
+    profile_state = _field(state, "profile", dict, {})
+    cache = _field(profile_state, "info_cache", dict, {})
+    _validate_cache(cache)
     return _profiles(_profile_keys(profile_state, cache), cache, chrome_root)

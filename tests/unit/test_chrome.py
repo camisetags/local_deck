@@ -5,6 +5,15 @@ import pytest
 
 from localdeck.chrome import ProfileDiscoveryError, list_profiles
 
+CORRUPT_STATES = [
+    {"profile": []},
+    {"profile": {"info_cache": []}},
+    {"profile": {"last_active_profiles": {}}},
+    {"profile": {"last_active_profiles": [1]}},
+    {"profile": {"info_cache": {"Default": []}}},
+]
+MISSING_STATES = [{}, {"profile": {}}]
+
 
 @pytest.fixture
 def chrome_root(tmp_path: Path) -> Path:
@@ -26,6 +35,12 @@ def test_profiles_fall_back_to_default(tmp_path: Path) -> None:
     assert [item.key for item in list_profiles(tmp_path)] == ["Default"]
 
 
+@pytest.mark.parametrize("state", MISSING_STATES)
+def test_missing_nested_fields_use_empty_fallback(tmp_path: Path, state: dict) -> None:
+    (tmp_path / "Local State").write_text(json.dumps(state))
+    assert list_profiles(tmp_path) == ()
+
+
 def test_profiles_deduplicate_recent_and_sort_remaining(tmp_path: Path) -> None:
     cache = {"Profile 9": {}, "Default": {}, "Profile 3": {}}
     state = {"profile": {"info_cache": cache, "last_active_profiles": ["Profile 9", "Profile 9"]}}
@@ -37,6 +52,14 @@ def test_profiles_deduplicate_recent_and_sort_remaining(tmp_path: Path) -> None:
 def test_invalid_local_state_raises_safe_domain_error(tmp_path: Path, content: str | None) -> None:
     if content is not None:
         (tmp_path / "Local State").write_text(content)
+    with pytest.raises(ProfileDiscoveryError) as caught:
+        list_profiles(tmp_path)
+    assert str(tmp_path) not in str(caught.value)
+
+
+@pytest.mark.parametrize("state", CORRUPT_STATES)
+def test_nested_corruption_raises_safe_domain_error(tmp_path: Path, state: dict) -> None:
+    (tmp_path / "Local State").write_text(json.dumps(state))
     with pytest.raises(ProfileDiscoveryError) as caught:
         list_profiles(tmp_path)
     assert str(tmp_path) not in str(caught.value)

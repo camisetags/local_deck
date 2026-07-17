@@ -30,6 +30,11 @@ TRACK_ERROR = {
     "code": "track_unavailable",
     "message": "A faixa não está disponível para baixar.",
 }
+CORRUPT_PROFILE_STATES = [
+    {"profile": []},
+    {"profile": {"info_cache": []}},
+    {"profile": {"last_active_profiles": {}}},
+]
 
 
 class FakeLibrary:
@@ -168,6 +173,16 @@ def test_profile_error_is_safe_and_status_survives(client, services, tmp_path):
     result = profiles.status_code, profiles.json()["error"]["code"], status.json()["python"]
     assert result == (409, "profile_state_unavailable", True)
     assert str(tmp_path) not in profiles.text
+
+
+@pytest.mark.parametrize("state", CORRUPT_PROFILE_STATES)
+def test_nested_profile_corruption_uses_safe_api_error(client, services, tmp_path, state):
+    (tmp_path / "Local State").write_text(json.dumps(state))
+    services.profiles = lambda: list_profiles(tmp_path)
+    response = client.get("/api/profiles")
+    result = response.status_code, response.json()["error"]["code"]
+    assert result == (409, "profile_state_unavailable")
+    assert str(tmp_path) not in response.text
 
 
 def test_library_load_updates_state_after_success(client, auth_headers, services):
