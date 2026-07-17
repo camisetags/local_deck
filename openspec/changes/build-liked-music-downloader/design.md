@@ -32,7 +32,7 @@ O runtime será isolado em `.venv`, criado com o módulo padrão `venv` do Pytho
 
 ### Interface web sem framework de frontend
 
-A interface usará HTML, CSS e JavaScript modular, servidos pelo próprio backend. Ela terá estados explícitos para pré-requisitos, pasta, biblioteca, seleção, confirmação incremental, processamento e resumo. React ou outro build frontend foi descartado porque a página tem um único fluxo e não precisa de uma cadeia Node separada.
+A interface usará HTML, CSS e JavaScript modular, servidos pelo próprio backend. Ela terá estados explícitos para pré-requisitos, pasta, biblioteca, seleção, confirmação incremental, processamento e resumo. React ou outro build frontend foi descartado porque a página tem um único fluxo e não precisa de uma cadeia Node para build.
 
 ### Identidade visual LocalDeck
 
@@ -55,6 +55,8 @@ A cópia será em português, direta e consistente com as ações aprovadas: “
 ### Integração isolada com yt-dlp e FFmpeg
 
 Um adaptador encapsulará listagem, cookies, formatos, metadados e downloads do `yt-dlp`. O FFmpeg converterá o melhor áudio disponível para MP3 CBR 320 kbps e incorporará tags e capa. A fila processará uma faixa por vez para simplificar cancelamento, reduzir bloqueios do provedor e produzir progresso previsível.
+
+O adaptador habilitará Node.js 22+ como runtime do resolvedor de desafios JavaScript do `yt-dlp`. A verificação de pré-requisitos bloqueará downloads e exibirá uma correção acionável quando esse runtime estiver ausente ou desatualizado; ele não participa do build da interface.
 
 ### Autenticação efêmera pelo Chrome
 

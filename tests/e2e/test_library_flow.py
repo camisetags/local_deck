@@ -296,7 +296,7 @@ def test_incremental_requires_preview_confirmation(page, localdeck_server):
 
 
 def blocked_status(route):
-    route.fulfill(json={"python": True, "chrome": False, "ffmpeg": True})
+    route.fulfill(json={"python": True, "chrome": False, "ffmpeg": True, "node": True})
 
 
 def test_missing_prerequisite_blocks_downloads(page, localdeck_server):
@@ -306,6 +306,17 @@ def test_missing_prerequisite_blocks_downloads(page, localdeck_server):
     expect(page.get_by_role("button", name="Carregar minhas curtidas")).to_be_disabled()
     expect(page.get_by_role("button", name="Escolher pasta")).to_be_disabled()
     expect(page.get_by_role("button", name="Sincronizar novas")).to_be_disabled()
+
+
+def missing_node(route):
+    route.fulfill(json={"python": True, "chrome": True, "ffmpeg": True, "node": False})
+
+
+def test_missing_node_blocks_downloads(page, localdeck_server):
+    page.route("**/api/status", missing_node)
+    page.goto(localdeck_server)
+    expect(page.get_by_text("Instale o Node.js 22 ou mais recente")).to_be_visible()
+    expect(page.get_by_role("button", name="Escolher pasta")).to_be_disabled()
 
 
 def test_progress_uses_nested_percent_and_portuguese(page, localdeck_server):

@@ -32,7 +32,7 @@ class OutOfOrderLibrary:
 
 
 def ready():
-    return PrerequisiteStatus(True, True, True)
+    return PrerequisiteStatus(True, True, True, True)
 
 
 def service_set(library, profiles):

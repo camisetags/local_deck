@@ -154,7 +154,7 @@ def page():
 
 
 def ready_status():
-    return PrerequisiteStatus(True, True, True)
+    return PrerequisiteStatus(True, True, True, True)
 
 
 def write_history(root):

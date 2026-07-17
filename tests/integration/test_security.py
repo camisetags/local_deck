@@ -33,7 +33,7 @@ def auth_headers(client):
 def fake_services(root):
     return SimpleNamespace(
         destinations=FakeDestinations(root),
-        prerequisites=lambda: PrerequisiteStatus(True, True, True),
+        prerequisites=lambda: PrerequisiteStatus(True, True, True, True),
         state=SimpleNamespace(profile=None),
     )
 

@@ -76,7 +76,7 @@ function downloadLabel(count) {
 }
 
 function prerequisitesReady(status) {
-  return ["python", "chrome", "ffmpeg"].every((name) => status?.[name] === true);
+  return ["python", "chrome", "ffmpeg", "node"].every((name) => status?.[name] === true);
 }
 
 function jobBusy(state) {
@@ -198,6 +198,7 @@ function statusCopy(status) {
   if (!status.python) return "Use Python 3.11 ou mais recente";
   if (!status.chrome) return "Abra o Chrome para acessar suas curtidas";
   if (!status.ffmpeg) return "Instale o FFmpeg para liberar downloads";
+  if (!status.node) return "Instale o Node.js 22 ou mais recente";
   return "Sistema pronto";
 }
 

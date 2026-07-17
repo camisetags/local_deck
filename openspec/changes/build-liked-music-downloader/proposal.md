@@ -31,7 +31,7 @@ Nenhuma. O projeto ainda não possui capacidades existentes.
 ## Impact
 
 - Novo backend e nova interface web, disponíveis apenas no endereço local do Mac.
-- Dependências principais: Python, yt-dlp, FFmpeg e integração com o seletor de pasta do macOS.
+- Dependências principais: Python, yt-dlp, Node.js 22+, FFmpeg e seletor de pasta do macOS.
 - Leitura local da sessão do Chrome e acesso de rede ao YouTube Music durante consultas e downloads.
 - Escrita limitada à pasta escolhida pelo usuário e aos dados internos da aplicação.
 - Uso destinado exclusivamente a conteúdo que o usuário tenha autorização para baixar.

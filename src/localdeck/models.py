@@ -26,6 +26,7 @@ class PrerequisiteStatus:
     python: bool
     chrome: bool
     ffmpeg: bool
+    node: bool
 
 
 @dataclass(frozen=True, slots=True)

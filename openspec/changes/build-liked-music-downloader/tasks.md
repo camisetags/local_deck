@@ -6,13 +6,13 @@
 
 **Architecture:** Uma aplicação FastAPI em `127.0.0.1` serve a interface LocalDeck e coordena adaptadores pequenos para Chrome, yt-dlp, FFmpeg, pasta, histórico e fila. Dependências externas ficam atrás de interfaces injetáveis para que a suíte padrão use fakes e nunca dependa da conta do usuário ou faça downloads reais.
 
-**Tech Stack:** Python 3.11 em `.venv`, FastAPI 0.139.0, Uvicorn 0.51.0, yt-dlp 2026.7.4, FFmpeg/Homebrew, Mutagen 1.48.1, HTML/CSS/JavaScript, pytest 9.1.1, pytest-asyncio 1.4.0, Playwright 1.61.0 e Ruff 0.15.20.
+**Tech Stack:** Python 3.11 em `.venv`, FastAPI 0.139.0, Uvicorn 0.51.0, yt-dlp 2026.7.4, Node.js 22+, FFmpeg/Homebrew, Mutagen 1.48.1, HTML/CSS/JavaScript, pytest 9.1.1, pytest-asyncio 1.4.0, Playwright 1.61.0 e Ruff 0.15.20.
 
 ## Global Constraints
 
 - Criar `.venv` com `python3 -m venv .venv`; nunca instalar pacotes no Python global.
 - Executar Python, pip, pytest e Ruff pelos binários de `.venv/bin/`.
-- Suportar somente macOS Apple Silicon, Python `>=3.11,<3.15` e Google Chrome nesta versão.
+- Suportar somente macOS Apple Silicon, Python `>=3.11,<3.15`, Node.js `>=22` e Google Chrome nesta versão.
 - Escutar exclusivamente em `127.0.0.1`; endpoints mutáveis exigem origem local e token de sessão.
 - Nenhuma função ou método pode ultrapassar 7 linhas; preferir 5 linhas quando a leitura não piorar.
 - Não persistir senha, cookie ou token do Chrome e não aceitar caminho de destino enviado pelo navegador.
@@ -31,7 +31,7 @@ pyproject.toml                         dependências, ferramentas e entry point
 start.command                         inicializador macOS que exige .venv
 README.md                             instalação, uso, privacidade e diagnóstico
 src/localdeck/models.py               modelos e enums compartilhados
-src/localdeck/prerequisites.py        detecção de Chrome, FFmpeg e runtime
+src/localdeck/prerequisites.py        detecção de Chrome, Node.js 22+, FFmpeg e runtime
 src/localdeck/chrome.py               descoberta segura de perfis do Chrome
 src/localdeck/library.py              porta e adaptador yt-dlp para músicas curtidas
 src/localdeck/destination.py          seletor macOS e registro de destinos autorizados
@@ -154,11 +154,13 @@ class PrerequisiteStatus:
     python: bool
     chrome: bool
     ffmpeg: bool
+    node: bool
 
 def check_prerequisites(which):
     python_ok = sys.version_info[:2] >= (3, 11)
     chrome_ok = CHROME_APP.exists()
-    return PrerequisiteStatus(python_ok, chrome_ok, which("ffmpeg") is not None)
+    ffmpeg_ok = which("ffmpeg") is not None
+    return PrerequisiteStatus(python_ok, chrome_ok, ffmpeg_ok, node_supported(which("node")))
 ```
 
 Adicionar em `models.py` estes contratos exatos:
@@ -940,7 +942,7 @@ fi
 exec .venv/bin/python -m localdeck.main
 ```
 
-- [x] 10.3 Documentar instalação isolada e FFmpeg ausente neste Mac
+- [x] 10.3 Documentar instalação isolada, Node.js 22+ e FFmpeg neste Mac
 
 README deve conter exatamente o fluxo:
 
@@ -948,6 +950,7 @@ README deve conter exatamente o fluxo:
 python3 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/python -m pip install -e '.[dev]'
+brew install node
 brew install ffmpeg
 ./start.command
 ```

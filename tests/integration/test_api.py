@@ -155,7 +155,7 @@ def auth_headers(client):
 
 
 def ready():
-    return PrerequisiteStatus(True, True, True)
+    return PrerequisiteStatus(True, True, True, True)
 
 
 def load_library(client, auth_headers):
@@ -285,12 +285,8 @@ async def worker_failure(services, root, error):
 
 
 def test_status_reports_prerequisites_and_library_state(client):
-    assert client.get("/api/status").json() == {
-        "python": True,
-        "chrome": True,
-        "ffmpeg": True,
-        "library_loaded": False,
-    }
+    expected = dict(python=True, chrome=True, ffmpeg=True, node=True, library_loaded=False)
+    assert client.get("/api/status").json() == expected
 
 
 def test_profiles_never_expose_filesystem_path(client):

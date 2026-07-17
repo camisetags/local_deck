@@ -8,11 +8,15 @@ The system SHALL serve the application exclusively on a loopback address and SHA
 - **THEN** the page opens at a `127.0.0.1` address that is not reachable through the LAN interface
 
 ### Requirement: Prerequisite status
-The system SHALL display the status of Chrome access, YouTube Music authentication, FFmpeg, and the selected destination before enabling downloads.
+The system SHALL display the status of Chrome access, YouTube Music authentication, Node.js 22+, FFmpeg, and the selected destination before enabling downloads.
 
 #### Scenario: Missing prerequisite
 - **WHEN** a required dependency or session is unavailable
 - **THEN** the page identifies the missing prerequisite and presents a corrective action
+
+#### Scenario: JavaScript challenge runtime is outdated
+- **WHEN** Node.js is missing or older than version 22
+- **THEN** the page keeps download actions disabled and instructs the user to install Node.js 22 or newer
 
 ### Requirement: Library controls
 The system SHALL present loaded songs with search, selection, downloaded state, and separate manual and incremental actions.

@@ -5,8 +5,8 @@ Você escolhe as faixas, e o aplicativo cria arquivos MP3 organizados para uso p
 
 ## Antes de começar
 
-Você precisa de um Mac com Google Chrome, Python 3.11 a 3.14 e Homebrew. Abra o
-YouTube Music no Chrome e confirme que sua conta está conectada antes de iniciar.
+Você precisa de um Mac com Google Chrome, Python 3.11 a 3.14, Node.js 22 ou mais recente
+e Homebrew. Abra o YouTube Music no Chrome e confirme que sua conta está conectada.
 
 Na pasta do LocalDeck, abra o Terminal e execute estas linhas na ordem:
 
@@ -14,6 +14,7 @@ Na pasta do LocalDeck, abra o Terminal e execute estas linhas na ordem:
 python3 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/python -m pip install -e '.[dev]'
+brew install node
 brew install ffmpeg
 ./start.command
 ```
@@ -70,6 +71,11 @@ porta pode variar quando a preferida já estiver em uso.
 
 Execute `brew install ffmpeg` e inicie novamente. Se o Homebrew disser que ele já está
 instalado, execute `brew upgrade ffmpeg` e tente outra vez.
+
+### O Node.js está ausente ou desatualizado
+
+Execute `brew install node` e confirme que `node --version` mostra a versão 22 ou mais
+recente. Se o Homebrew já o instalou, execute `brew upgrade node` e inicie novamente.
 
 ### A sessão expirou ou as curtidas não aparecem
 
