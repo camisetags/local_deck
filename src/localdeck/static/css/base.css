@@ -45,6 +45,6 @@ h1, h2 { font-family: var(--font-display); line-height: 1; }
   font-weight: 700;
 }
 
-.button--primary { background: var(--transfer-blue); border-color: var(--transfer-blue); color: white; }
+.button--primary { background: var(--transfer-blue); border-color: var(--transfer-blue); color: var(--deck-white); }
 .button--secondary { background: var(--deck-white); color: var(--ink-navy); }
 .button--quiet { background: transparent; }

@@ -112,10 +112,16 @@ function totals(items) {
   return `${completed} · ${failed} · ${canceled}`;
 }
 
+function summaryTitle(notice, items) {
+  if (notice) return notice;
+  if (items.some((item) => item.state === "failed")) return "Transferência concluída com falhas";
+  return "Transferência concluída";
+}
+
 function summaryState(state) {
   const notice = state.notice;
   const items = jobItems(state.job);
-  return {visible: Boolean(notice || state.job?.terminal), title: notice || "Transferência concluída", copy: notice ? "Nenhuma faixa nova para baixar." : totals(items), failures: items.some((item) => item.state === "failed")};
+  return {visible: Boolean(notice || state.job?.terminal), title: summaryTitle(notice, items), copy: notice ? "Nenhuma faixa nova para baixar." : totals(items), failures: items.some((item) => item.state === "failed")};
 }
 
 function renderSummary(state) {
@@ -128,6 +134,7 @@ function renderSummary(state) {
 
 function renderJob(state) {
   byId("queue").hidden = !state.job;
+  byId("queue").classList.toggle("is-terminal", Boolean(state.job?.terminal));
   byId("queue-title").textContent = state.job?.terminal ? "Transferência encerrada" : "Transferência em andamento";
   byId("queue-items").replaceChildren(...jobItems(state.job).map(queueItem));
   renderSummary(state);

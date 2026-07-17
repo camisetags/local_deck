@@ -60,10 +60,10 @@
 
         <section class="queue" id="queue" aria-labelledby="queue-title" aria-live="polite" hidden>
           <header class="queue__header">
-            <div><p class="eyebrow">Fila ativa</p><h2 id="queue-title">Transferência em andamento</h2></div>
-            <button class="button button--quiet" id="cancel-job">Cancelar</button>
+            <div><p class="eyebrow queue__active-only">Fila ativa</p><h2 id="queue-title">Transferência em andamento</h2></div>
+            <button class="button button--quiet queue__active-only" id="cancel-job">Cancelar</button>
           </header>
-          <div class="transfer-ruler" aria-hidden="true"><span class="playhead"></span></div>
+          <div class="transfer-ruler queue__active-only" aria-hidden="true"><span class="playhead"></span></div>
           <ol class="queue__items" id="queue-items"></ol>
         </section>
 

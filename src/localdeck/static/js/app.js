@@ -81,11 +81,21 @@ async function refreshPreview(destination) {
   return preview;
 }
 
+function syncCopy(count) {
+  if (count === 1) return {message: "1 nova faixa está pronta para baixar.", action: "Confirmar 1 download"};
+  return {message: `${count} novas faixas estão prontas para baixar.`, action: `Confirmar ${count} downloads`};
+}
+
+function applySyncCopy(count) {
+  const copy = syncCopy(count);
+  byId("sync-count").textContent = copy.message;
+  byId("confirm-sync").textContent = copy.action;
+}
+
 function showSyncDialog(count) {
   if (count === 0) return set({job: null, notice: "Sua pasta já está sincronizada"});
   set({notice: null});
-  byId("sync-count").textContent = `${count} novas faixas estão prontas para baixar.`;
-  byId("confirm-sync").textContent = `Confirmar ${count} downloads`;
+  applySyncCopy(count);
   byId("sync-dialog").showModal();
 }
 

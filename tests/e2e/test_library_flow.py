@@ -105,6 +105,15 @@ def failed_events(route):
     route.fulfill(body=f"data: {json.dumps(payload)}\n\n", content_type="text/event-stream")
 
 
+def completed_events(route):
+    item = {
+        "song": {"id": "after-dark", "title": "After Dark", "artist": "Mr.Kitty"},
+        "state": "completed",
+    }
+    payload = {"id": "job-1", "items": [item], "terminal": True}
+    route.fulfill(body=f"data: {json.dumps(payload)}\n\n", content_type="text/event-stream")
+
+
 def test_failure_shows_retry_and_summary(page, localdeck_server):
     page.route("**/api/jobs/*/events", failed_events)
     start_after_dark(page, localdeck_server)
@@ -120,8 +129,35 @@ def test_terminal_queue_heading_is_not_in_progress(page, localdeck_server):
     expect(page.get_by_role("heading", name="Transferência encerrada")).to_be_visible()
 
 
+def test_failed_terminal_hides_active_chrome(page, localdeck_server):
+    page.route("**/api/jobs/*/events", failed_events)
+    start_after_dark(page, localdeck_server)
+    expect(page.get_by_role("heading", name="Transferência concluída com falhas")).to_be_visible()
+    expect(page.get_by_text("Fila ativa", exact=True)).to_be_hidden()
+    expect(page.get_by_role("button", name="Cancelar")).to_be_hidden()
+    expect(page.locator(".transfer-ruler")).to_be_hidden()
+
+
+def test_successful_terminal_uses_completed_summary(page, localdeck_server):
+    page.route("**/api/jobs/*/events", completed_events)
+    start_after_dark(page, localdeck_server)
+    expect(page.get_by_role("heading", name="Transferência concluída", exact=True)).to_be_visible()
+
+
 def empty_preview(route):
     route.fulfill(json={"count": 0, "ids": []})
+
+
+def single_preview(route):
+    route.fulfill(json={"count": 1, "ids": ["after-dark"]})
+
+
+def test_incremental_preview_uses_singular_copy(page, localdeck_server):
+    page.route("**/api/jobs/incremental/preview", single_preview)
+    load_library(page, localdeck_server)
+    page.get_by_role("button", name="Sincronizar novas").click()
+    expect(page.get_by_text("1 nova faixa está pronta para baixar.")).to_be_visible()
+    expect(page.get_by_role("button", name="Confirmar 1 download")).to_be_visible()
 
 
 def test_incremental_zero_uses_summary_without_queue(page, localdeck_server):
@@ -137,6 +173,17 @@ def test_static_fonts_are_local_and_licensed():
     css = (ROOT / "src/localdeck/static/css/tokens.css").read_text()
     assert "fonts.googleapis" not in css and "fonts.gstatic" not in css
     assert len(list((ROOT / "src/localdeck/static/fonts").glob("OFL-*.txt"))) == 3
+
+
+def interface_css():
+    paths = (ROOT / "src/localdeck/static/css").glob("*.css")
+    return "\n".join(path.read_text() for path in paths)
+
+
+def test_css_uses_only_approved_palette_sources():
+    css = interface_css()
+    assert "#13835a" not in css
+    assert re.search(r":\s*white(?:[;}])", css) is None
 
 
 def test_catalog_layout_has_no_horizontal_overflow(page, localdeck_server):

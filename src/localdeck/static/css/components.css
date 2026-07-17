@@ -4,11 +4,11 @@
 .masthead__line { color: rgb(11 21 53 / 62%); }
 .system-state { display: flex; align-items: center; gap: 0.5rem; font: 0.72rem/1 var(--font-data); }
 .system-state span { width: 9px; height: 9px; border-radius: 50%; background: var(--signal-orange); }
-.system-state.is-ready span { background: #13835a; }
+.system-state.is-ready span { background: var(--complete-mint); }
 
 .catalog__count { margin: 0; font: 0.82rem/1 var(--font-data); }
 .search-control, .filter-control { display: grid; gap: 0.45rem; font-size: 0.72rem; font-weight: 700; }
-.search-control input, .filter-control select { min-height: 48px; border: 1px solid var(--line); border-radius: 2px; background: white; padding: 0.7rem 0.85rem; }
+.search-control input, .filter-control select { min-height: 48px; border: 1px solid var(--line); border-radius: 2px; background: var(--deck-white); padding: 0.7rem 0.85rem; }
 .empty-state { border: 1px dashed var(--line); }
 .empty-state__mark { display: grid; place-items: center; width: 56px; height: 56px; border: 1px solid var(--ink-navy); border-radius: 50%; color: var(--transfer-blue); }
 .empty-state h2 { margin-bottom: 0.75rem; font-size: 1.75rem; }
@@ -40,6 +40,7 @@
 .deck-note { margin: 1rem 0 0; color: rgb(249 251 255 / 60%); font-size: 0.78rem; }
 
 .queue { border: 1px solid var(--ink-navy); background: var(--case-silver); }
+.queue.is-terminal .queue__active-only { display: none; }
 .queue h2, .summary h2 { margin-bottom: 0; font-size: 1.45rem; }
 .transfer-ruler { height: 24px; margin: 1rem 0; border-block: 1px solid var(--line); background: repeating-linear-gradient(90deg, transparent 0 19px, var(--line) 20px); position: relative; }
 .playhead { position: absolute; inset-block: -5px; left: 0; width: 7px; background: var(--signal-orange); animation: transfer 2.4s ease-in-out infinite alternate; }
@@ -50,7 +51,7 @@
 .sync-dialog { width: min(92vw, 480px); border: 1px solid var(--ink-navy); border-radius: 2px; padding: 2rem; box-shadow: var(--shadow); }
 .sync-dialog::backdrop { background: rgb(11 21 53 / 68%); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 2rem; }
-.toast { position: fixed; right: 1rem; bottom: 1rem; z-index: 30; max-width: 32rem; margin: 0; padding: 1rem; background: var(--ink-navy); color: white; }
+.toast { position: fixed; right: 1rem; bottom: 1rem; z-index: 30; max-width: 32rem; margin: 0; padding: 1rem; background: var(--ink-navy); color: var(--deck-white); }
 
 @keyframes transfer { to { left: calc(100% - 7px); } }
 @media (prefers-reduced-motion: reduce) {
