@@ -124,7 +124,7 @@ async def start_incremental(body: IncrementalRequest, services=Depends(get_servi
 
 
 @router.post("/jobs/{job_id}/cancel")
-def cancel_job(job_id: str, services=Depends(get_services)):
+async def cancel_job(job_id: str, services=Depends(get_services)):
     services.jobs.cancel(job_id)
     return {"status": "cancel_requested"}
 

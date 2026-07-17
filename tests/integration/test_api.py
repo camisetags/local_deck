@@ -15,7 +15,7 @@ from localdeck.chrome import list_profiles
 from localdeck.destination import DestinationView, UnknownDestination
 from localdeck.jobs import JOB_ERRORS, JobManager
 from localdeck.library import NetworkUnavailable, ProviderAuthChanged, SessionExpired
-from localdeck.media import MediaDownloadError
+from localdeck.media import DownloadCanceled, MediaDownloadError
 from localdeck.models import ChromeProfile, PrerequisiteStatus, Song
 from localdeck.services import RuntimeState, Services
 
@@ -124,6 +124,18 @@ class FailingDownloader:
         raise self.error
 
 
+class ApiBlockingDownloader:
+    def __init__(self):
+        self.calls, self.started = [], Event()
+
+    def download(self, item, _profile, _root, _progress, cancel):
+        self.calls.append(item.id)
+        self.started.set()
+        if not cancel.wait(1):
+            raise TimeoutError("cancel was not signaled")
+        raise DownloadCanceled("cancelado")
+
+
 @pytest.fixture
 def services(tmp_path):
     profile = ChromeProfile("Default", "Pessoal", tmp_path / "Chrome")
@@ -200,6 +212,50 @@ def error_result(disk, track):
 
 def job_error(response):
     return response.status_code, response.json()["error"]["code"]
+
+
+async def pending_api_cancel(services, root):
+    downloader = install_blocking_jobs(services)
+    services.state = RuntimeState(services.profiles()[0], SONGS)
+    job_id = await services.jobs.start(SONGS[:2], services.context(root))
+    assert await asyncio.to_thread(downloader.started.wait, 1)
+    stream = await subscribed_stream(services.jobs, job_id)
+    return downloader, job_id, stream, await pending_event(stream)
+
+
+def install_blocking_jobs(services):
+    downloader = ApiBlockingDownloader()
+    services.jobs = JobManager(downloader)
+    return downloader
+
+
+async def subscribed_stream(jobs, job_id):
+    stream = jobs.events(job_id)
+    await anext(stream)
+    return stream
+
+
+async def pending_event(stream):
+    asyncio.get_running_loop().set_debug(True)
+    task = asyncio.create_task(anext(stream))
+    await asyncio.sleep(0)
+    return task
+
+
+async def post_cancel_twice(app, headers, job_id):
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url=LOCAL_ORIGIN) as caller:
+        first = await asyncio.wait_for(caller.post(f"/api/jobs/{job_id}/cancel", headers=headers), 2)
+        second = await asyncio.wait_for(caller.post(f"/api/jobs/{job_id}/cancel", headers=headers), 2)
+    return first, second
+
+
+def assert_api_cancel(first, second, event, snapshot, downloader):
+    payload = json.loads(event.removeprefix("data: ").strip())
+    states = [item.state.value for item in snapshot.items]
+    result = first.status_code, second.status_code, payload["items"][1]["state"]
+    assert result == (200, 200, "canceled")
+    assert (states, downloader.calls) == (["canceled", "canceled"], ["a"])
 
 
 async def disk_failure(services, root):
@@ -361,6 +417,16 @@ def test_cancel_retry_and_events_delegate_to_job_manager(client, auth_headers, s
     payloads = cancel.json(), retry.json(), services.jobs.canceled, services.jobs.retried
     assert payloads == ({"status": "cancel_requested"}, {"job_id": "job-retry"}, ["abc"], ["abc"])
     assert events.headers["content-type"].startswith("text/event-stream")
+
+
+@pytest.mark.asyncio
+async def test_api_cancel_wakes_sse_on_own_loop_without_starting_queue(client, auth_headers, services):
+    downloader, job_id, stream, update = await pending_api_cancel(services, services.destinations.root)
+    first, second = await post_cancel_twice(client.app, auth_headers, job_id)
+    snapshot = await services.jobs.wait(job_id)
+    event = await asyncio.wait_for(update, 1)
+    await stream.aclose()
+    assert_api_cancel(first, second, event, snapshot, downloader)
 
 
 def test_unknown_event_stream_is_rejected_before_streaming(client):
