@@ -101,3 +101,10 @@ def test_dynamic_regions_expose_accessible_status(page, localdeck_server):
     assert page.locator("#queue").get_attribute("aria-live") == "polite"
     assert page.locator("#summary").get_attribute("aria-live") == "polite"
     assert page.locator("#error-message").get_attribute("role") == "alert"
+
+
+def test_reconnection_status_is_not_a_nested_live_region(page, localdeck_server):
+    page.goto(localdeck_server)
+    nested = page.locator("#queue [aria-live], #queue [role='status']")
+    assert page.locator("#queue").get_attribute("aria-live") == "polite"
+    assert nested.count() == 0

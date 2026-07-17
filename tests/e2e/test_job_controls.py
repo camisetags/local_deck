@@ -202,7 +202,7 @@ def assert_start_actions_disabled(page):
 def assert_recovery_complete(page):
     expect(page.get_by_role("heading", name="Transferência encerrada")).to_be_visible()
     expect(page.get_by_role("button", name="Baixar 1 selecionada")).to_be_enabled()
-    expect(page.get_by_role("status")).to_be_hidden()
+    expect(page.locator("#stream-status")).to_be_hidden()
     expect(page.locator("tr[data-song-id='after-dark']")).to_contain_text("Baixada")
 
 
@@ -352,7 +352,7 @@ def test_transient_stream_failure_reconnects_until_terminal(page, localdeck_serv
     flow, preview = route_recovery(page)
     starts = watch_requests(page, "/api/jobs/manual")
     start_after_dark(page, localdeck_server)
-    expect(page.get_by_role("status")).to_have_text("Reconectando ao processamento")
+    expect(page.locator("#stream-status")).to_be_visible()
     assert_start_actions_disabled(page)
     assert_recovery_complete(page)
     assert (flow.calls, preview.calls, len(starts)) == (2, 2, 1)

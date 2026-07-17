@@ -1,7 +1,9 @@
 import shutil
+from _thread import LockType
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Lock
 
 from localdeck.chrome import list_profiles
 from localdeck.destination import DestinationRegistry
@@ -38,6 +40,8 @@ class Services:
     jobs: JobManager
     prerequisites: PrerequisiteChecker
     state: RuntimeState = field(default_factory=RuntimeState)
+    _load_lock: LockType = field(default_factory=Lock, init=False, repr=False)
+    _load_generation: int = field(default=0, init=False, repr=False)
 
     @property
     def songs(self) -> list[Song]:
@@ -52,9 +56,20 @@ class Services:
         return profile
 
     def load(self, profile: ChromeProfile) -> list[Song]:
+        generation = self._next_load_generation()
         songs = self.library.fetch(profile)
-        self.state = RuntimeState(profile, songs)
+        self._commit_load(generation, profile, songs)
         return songs
+
+    def _next_load_generation(self) -> int:
+        with self._load_lock:
+            self._load_generation += 1
+            return self._load_generation
+
+    def _commit_load(self, generation: int, profile: ChromeProfile, songs: list[Song]) -> None:
+        with self._load_lock:
+            if generation == self._load_generation:
+                self.state = RuntimeState(profile, songs)
 
     def context(self, root: Path) -> DownloadContext:
         if self.state.profile is None:

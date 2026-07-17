@@ -1,8 +1,11 @@
+import asyncio
 import errno
 import json
 from inspect import signature
 from pathlib import Path
+from threading import Event, Lock
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -45,6 +48,21 @@ class FakeLibrary:
         if self.error:
             raise self.error
         return self.result
+
+
+class ConcurrentLibrary:
+    def __init__(self):
+        self.calls, self.lock = 0, Lock()
+        self.started, self.release = Event(), Event()
+
+    def fetch(self, profile):
+        with self.lock:
+            self.calls += 1
+            call = self.calls
+        if call == 1:
+            self.started.set()
+            assert self.release.wait(1)
+        return [SONGS[0] if profile.key == "Default" else SONGS[1]]
 
 
 class FakeDestinations:
@@ -128,6 +146,34 @@ def load_library(client, auth_headers):
     return client.post("/api/library/load", headers=auth_headers, json={"profile_key": "Default"})
 
 
+async def load_profile(client, headers, key):
+    return await client.post("/api/library/load", headers=headers, json={"profile_key": key})
+
+
+async def finish_latest(latest, stale, library):
+    try:
+        response = await latest
+    finally:
+        library.release.set()
+    return await stale, response
+
+
+async def finish_api_out_of_order(app, headers, library):
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url=LOCAL_ORIGIN) as caller:
+        stale = asyncio.create_task(load_profile(caller, headers, "Default"))
+        assert await asyncio.to_thread(library.started.wait, 1)
+        latest = asyncio.create_task(load_profile(caller, headers, "Profile 2"))
+        return await finish_latest(latest, stale, library)
+
+
+def add_alternate_profile(services, tmp_path):
+    primary = services.profiles()[0]
+    alternate = ChromeProfile("Profile 2", "Outro", tmp_path / "Chrome 2")
+    services.profiles = lambda: (primary, alternate)
+    return alternate
+
+
 def write_history(root, ids):
     directory = root / ".localdeck"
     directory.mkdir()
@@ -205,6 +251,17 @@ def test_library_load_updates_state_after_success(client, auth_headers, services
     assert response.json()["songs"][1]["id"] == "b"
     assert services.state.profile.key == "Default"
     assert services.state.songs == SONGS
+
+
+@pytest.mark.asyncio
+async def test_api_latest_profile_load_wins_out_of_order(client, auth_headers, services, tmp_path):
+    alternate = add_alternate_profile(services, tmp_path)
+    services.library = ConcurrentLibrary()
+    stale, latest = await finish_api_out_of_order(client.app, auth_headers, services.library)
+    assert (stale.status_code, latest.status_code) == (200, 200)
+    assert (stale.json()["songs"][0]["id"], latest.json()["songs"][0]["id"]) == ("a", "b")
+    assert services.state.profile is alternate
+    assert services.state.songs == [SONGS[1]]
 
 
 def test_empty_library_is_reported_as_loaded(client, auth_headers, services):
