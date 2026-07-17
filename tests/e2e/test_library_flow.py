@@ -67,6 +67,10 @@ def auth_error_payload():
     return {"error": {"code": "session_expired", "message": "stale"}}
 
 
+def preview_error_payload():
+    return {"error": {"code": "network_unavailable", "message": "stale"}}
+
+
 def expect_only_catalog(page, title, stale):
     expect(page.get_by_text(title, exact=True)).to_be_visible()
     expect(page.get_by_text(stale, exact=True)).to_be_hidden()
@@ -105,6 +109,24 @@ def start_latest_preview(page):
 def answer_preview_and_expect(page, index, ids, state):
     answer_deferred(page, "preview", index, 200, {"count": len(ids), "ids": ids})
     expect(page.get_by_role("row").filter(has_text="Nova")).to_contain_text(state)
+
+
+def load_single_generation(page):
+    page.get_by_role("button", name="Carregar minhas curtidas").click()
+    wait_deferred(page, "library", 1)
+    answer_deferred(page, "library", 0, 200, library_payload("new", "Nova"))
+
+
+def queue_same_generation_previews(page):
+    page.get_by_role("button", name="Escolher pasta").click()
+    wait_deferred(page, "preview", 1)
+    page.get_by_role("button", name="Sincronizar novas").click()
+    wait_deferred(page, "preview", 2)
+
+
+def expect_latest_preview(page):
+    expect(page.get_by_role("row").filter(has_text="Nova")).to_contain_text("Disponível")
+    expect(page.get_by_role("alert")).to_be_hidden()
 
 
 def watch_requests(page, marker):
@@ -192,6 +214,23 @@ def test_stale_preview_does_not_replace_latest_badges(page, localdeck_server):
     start_latest_preview(page)
     answer_preview_and_expect(page, 1, ["new"], "Disponível")
     answer_preview_and_expect(page, 0, [], "Disponível")
+
+
+def test_latest_preview_success_wins_within_same_library(page, localdeck_server):
+    deferred_page(page, localdeck_server)
+    load_single_generation(page)
+    queue_same_generation_previews(page)
+    answer_preview_and_expect(page, 1, ["new"], "Disponível")
+    answer_preview_and_expect(page, 0, [], "Disponível")
+
+
+def test_stale_preview_error_is_ignored_within_same_library(page, localdeck_server):
+    deferred_page(page, localdeck_server)
+    load_single_generation(page)
+    queue_same_generation_previews(page)
+    answer_preview_and_expect(page, 1, ["new"], "Disponível")
+    answer_deferred(page, "preview", 0, 503, preview_error_payload())
+    expect_latest_preview(page)
 
 
 def test_backend_injects_single_real_token(page, localdeck_server):

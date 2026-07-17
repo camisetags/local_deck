@@ -4,6 +4,7 @@ import {render} from "./render.js";
 
 const byId = (id) => document.getElementById(id);
 let libraryGeneration = 0;
+let previewRequestId = 0;
 
 function message(error) {
   if (error?.error?.code) return error.error;
@@ -40,11 +41,21 @@ function authError(error) {
 
 function nextLibraryGeneration() {
   libraryGeneration += 1;
+  nextPreviewRequestId();
   return libraryGeneration;
 }
 
 function activeLibraryGeneration(generation) {
   return generation === libraryGeneration;
+}
+
+function nextPreviewRequestId() {
+  previewRequestId += 1;
+  return previewRequestId;
+}
+
+function activePreviewRequest(generation, requestId) {
+  return activeLibraryGeneration(generation) && requestId === previewRequestId;
 }
 
 async function bootstrap() {
@@ -96,9 +107,14 @@ function selectProfile(event) {
 async function chooseDestination() {
   const destination = await api("/api/destinations/choose", post());
   if (!destination) return null;
-  set({destination});
+  applyDestination(destination);
   if (getState().status?.library_loaded) await refreshPreview({destination_id: destination.id});
   return destination;
+}
+
+function applyDestination(destination) {
+  nextPreviewRequestId();
+  set({destination, preview: null, downloaded: new Set()});
 }
 
 async function activeDestination() {
@@ -166,18 +182,21 @@ function previewSongs(preview) {
 }
 
 async function refreshPreview(destination, generation = libraryGeneration) {
-  const preview = await fetchPreview(destination, generation);
-  if (!preview || !activeLibraryGeneration(generation)) return null;
+  const requestId = nextPreviewRequestId();
+  const preview = await fetchPreview(destination, generation, requestId);
+  if (!preview || !activePreviewRequest(generation, requestId)) return null;
   applyPreview(preview);
   return preview;
 }
 
-async function fetchPreview(destination, generation) {
+async function fetchPreview(destination, generation, requestId) {
   try { return await api("/api/jobs/incremental/preview", post(destination));
-  } catch (error) {
-    if (!activeLibraryGeneration(generation)) return null;
-    throw error;
-  }
+  } catch (error) { return handlePreviewError(error, generation, requestId); }
+}
+
+function handlePreviewError(error, generation, requestId) {
+  if (!activePreviewRequest(generation, requestId)) return null;
+  throw error;
 }
 
 function applyPreview(preview) {
