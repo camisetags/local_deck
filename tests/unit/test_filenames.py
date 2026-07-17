@@ -46,3 +46,32 @@ def test_generated_path_stays_inside_root_with_hostile_metadata(tmp_path):
     result = safe_mp3_path(tmp_path, song)
     assert result.parent == tmp_path
     assert result.resolve().is_relative_to(tmp_path.resolve())
+
+
+def test_multibyte_name_fits_filesystem_component(tmp_path):
+    song = replace(SONG, artist="🎧" * 80, title="曲" * 80)
+    result = safe_mp3_path(tmp_path, song)
+    assert len(result.name.encode("utf-8")) <= 255
+    result.touch()
+    assert result.suffix == ".mp3"
+
+
+def test_ascii_name_fits_filesystem_component(tmp_path):
+    song = replace(SONG, artist="A" * 300, title="B" * 300)
+    result = safe_mp3_path(tmp_path, song)
+    result.touch()
+    assert len(result.name.encode("utf-8")) <= 255
+
+
+def test_multibyte_collisions_reserve_counter_bytes(tmp_path):
+    song = replace(SONG, artist="🎧" * 80, title="曲" * 80)
+    paths = [_create_available_path(tmp_path, song) for _ in range(11)]
+    assert all(len(path.name.encode("utf-8")) <= 255 for path in paths)
+    assert paths[1].stem.endswith("[abcdef12]")
+    assert paths[-1].stem.endswith("[abcdef12-10]")
+
+
+def _create_available_path(root, song):
+    path = safe_mp3_path(root, song)
+    path.touch()
+    return path
