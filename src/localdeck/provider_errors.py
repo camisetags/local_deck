@@ -33,10 +33,17 @@ def exception_chain(error: Exception):
     pending, seen = [error], set()
     while pending:
         current = pending.pop()
-        if id(current) not in seen:
-            seen.add(id(current))
+        if _mark_unseen(current, seen):
             pending.extend(_linked_errors(current))
             yield current
+
+
+def _mark_unseen(error: Exception, seen: set[int]) -> bool:
+    marker = id(error)
+    if marker in seen:
+        return False
+    seen.add(marker)
+    return True
 
 
 def _linked_errors(error: Exception) -> list[Exception]:

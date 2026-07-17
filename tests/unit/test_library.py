@@ -36,6 +36,7 @@ EXPECTED_OPTIONS = {
     "quiet": True,
     "ignoreerrors": False,
 }
+EXPECTED_FALLBACK_DISPLAY = ("Song", "Uploader", "cover.jpg")
 
 
 class FakeYdl:
@@ -84,11 +85,11 @@ def test_library_uses_liked_music_and_chrome_profile() -> None:
 def test_library_keeps_all_entries_and_skips_null_items() -> None:
     songs = YtDlpLibrary(FakeYdl({"entries": [ENTRY, None, FALLBACK]})).fetch(PROFILE)
     assert [song.id for song in songs] == ["abc", "xyz"]
-    assert (songs[1].title, songs[1].artist, songs[1].thumbnail_url) == (
-        "Song",
-        "Uploader",
-        "cover.jpg",
-    )
+    assert _song_display(songs[1]) == EXPECTED_FALLBACK_DISPLAY
+
+
+def _song_display(song):
+    return song.title, song.artist, song.thumbnail_url
 
 
 def test_library_maps_missing_metadata() -> None:

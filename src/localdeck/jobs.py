@@ -93,6 +93,10 @@ def _job_error_code(error: Exception) -> str:
     errors = tuple(exception_chain(error))
     if any(_is_disk_full(item) for item in errors):
         return "disk_full"
+    return _provider_error_code(errors)
+
+
+def _provider_error_code(errors: tuple[Exception, ...]) -> str:
     return next(
         (code for kind, code in _JOB_ERROR_CODES.items() if _has_kind(errors, kind)),
         "track_unavailable",
@@ -289,10 +293,14 @@ class JobManager:
 
 
 def _matches_output(path: Path, root: Path, song_id: str) -> bool:
+    resolved = _resolved_output(path)
+    if resolved is None or path.is_symlink():
+        return False
+    return resolved.parent == root.resolve() and read_localdeck_id(resolved) == song_id
+
+
+def _resolved_output(path: Path) -> Path | None:
     try:
-        resolved = path.resolve(strict=True)
+        return path.resolve(strict=True)
     except OSError:
-        return False
-    if path.is_symlink() or resolved.parent != root.resolve():
-        return False
-    return read_localdeck_id(resolved) == song_id
+        return None

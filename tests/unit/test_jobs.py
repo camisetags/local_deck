@@ -16,6 +16,12 @@ from localdeck.library import NetworkUnavailable, ProviderAuthChanged, SessionEx
 from localdeck.media import DownloadCanceled
 from localdeck.models import ChromeProfile, ProgressEvent, Song
 
+EXPECTED_METADATA = {
+    "TIT2": ["Fixture title"],
+    "TPE1": ["Fixture artist"],
+    "TALB": ["Fixture album"],
+}
+
 
 def song(song_id: str) -> Song:
     return Song(song_id, f"https://example.test/{song_id}", song_id, "Artist")
@@ -184,9 +190,7 @@ async def test_tagged_path_recovers_receipt_failure_without_retry(context, mp3_f
     failed = DownloadContext(context.profile, context.root, ReceiptFailingHistory())
     manager = JobManager(TaggedDownloader(mp3_factory))
     snapshot = await manager.wait(await manager.start([song("published")], failed))
-    assert states(snapshot) == ["completed"]
-    assert History(context.root).completed() == {"published"}
-    _assert_preserved_mp3(context.root / "published.mp3")
+    _assert_recovered(snapshot, context)
     await _assert_no_failed_retry(manager, snapshot.id)
 
 
@@ -430,8 +434,16 @@ def _write_id3_only(path, song_id):
 def _assert_preserved_mp3(path):
     audio, tags = MP3(path), ID3(path)
     assert round(audio.info.bitrate / 1000) == 320
-    assert tags["TIT2"].text == ["Fixture title"]
-    assert tags["TPE1"].text == ["Fixture artist"]
-    assert tags["TALB"].text == ["Fixture album"]
+    assert _text_metadata(tags) == EXPECTED_METADATA
     assert any(isinstance(frame, APIC) for frame in tags.values())
     assert tags.getall("TXXX:LOCALDECK_ID")[0].text == ["published"]
+
+
+def _text_metadata(tags):
+    return {key: tags[key].text for key in EXPECTED_METADATA}
+
+
+def _assert_recovered(snapshot, context):
+    assert states(snapshot) == ["completed"]
+    assert History(context.root).completed() == {"published"}
+    _assert_preserved_mp3(context.root / "published.mp3")
