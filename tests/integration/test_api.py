@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from localdeck.app import create_app
+from localdeck.chrome import list_profiles
 from localdeck.destination import DestinationView, UnknownDestination
 from localdeck.jobs import JobManager
 from localdeck.library import ProviderAuthChanged, SessionExpired
@@ -158,6 +159,15 @@ def test_profiles_never_expose_filesystem_path(client):
     response = client.get("/api/profiles")
     assert response.json() == [{"key": "Default", "name": "Pessoal"}]
     assert "Chrome" not in response.text
+
+
+def test_profile_error_is_safe_and_status_survives(client, services, tmp_path):
+    services.profiles = lambda: list_profiles(tmp_path)
+    profiles = client.get("/api/profiles")
+    status = client.get("/api/status")
+    result = profiles.status_code, profiles.json()["error"]["code"], status.json()["python"]
+    assert result == (409, "profile_state_unavailable", True)
+    assert str(tmp_path) not in profiles.text
 
 
 def test_library_load_updates_state_after_success(client, auth_headers, services):

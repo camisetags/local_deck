@@ -5,6 +5,8 @@ from pathlib import Path
 import httpx
 from playwright.sync_api import expect
 
+from localdeck.chrome import ProfileDiscoveryError
+
 ROOT = Path(__file__).parents[2]
 VISUALS = ROOT / ".superpowers/sdd/screenshots"
 CANONICAL_COLORS = {"#e9edf5", "#f9fbff", "#284ef5", "#ff693d", "#0b1535", "#a8ffdc"}
@@ -31,6 +33,20 @@ def start_after_dark(page, localdeck_server):
 def test_user_selects_and_starts_manual_download(page, localdeck_server):
     start_after_dark(page, localdeck_server)
     expect(page.get_by_text("After Dark — Mr.Kitty")).to_be_visible()
+
+
+def choose_alternate_profile(page):
+    profiles = page.get_by_label("Perfil do Chrome")
+    expect(profiles).to_have_value("Default")
+    profiles.select_option("Profile 2")
+    page.get_by_role("button", name="Carregar minhas curtidas").click()
+
+
+def test_user_can_choose_an_alternate_chrome_profile(page, localdeck_server, fake_services):
+    page.goto(localdeck_server)
+    choose_alternate_profile(page)
+    expect(page.get_by_text("After Dark", exact=True)).to_be_visible()
+    assert fake_services.library.loaded_profiles == ["Profile 2"]
 
 
 def test_backend_injects_single_real_token(page, localdeck_server):
@@ -101,10 +117,10 @@ def blocked_status(route):
 
 def test_missing_prerequisite_blocks_downloads(page, localdeck_server):
     page.route("**/api/status", blocked_status)
-    load_library(page, localdeck_server)
+    page.goto(localdeck_server)
     expect(page.get_by_text("Abra o Chrome para acessar suas curtidas")).to_be_visible()
-    page.get_by_role("checkbox", name="Selecionar After Dark").check()
-    expect(page.get_by_role("button", name="Baixar 1 selecionada")).to_be_disabled()
+    expect(page.get_by_role("button", name="Carregar minhas curtidas")).to_be_disabled()
+    expect(page.get_by_role("button", name="Escolher pasta")).to_be_disabled()
     expect(page.get_by_role("button", name="Sincronizar novas")).to_be_disabled()
 
 
@@ -124,8 +140,22 @@ def test_error_envelope_preserves_actionable_message(page, localdeck_server):
     page.route("**/api/library/load", library_error)
     page.goto(localdeck_server)
     page.get_by_role("button", name="Carregar minhas curtidas").click()
-    expect(page.get_by_role("alert")).to_contain_text("Atualize o LocalDeck e tente novamente.")
+    expect(page.get_by_role("alert")).to_contain_text("Escolha outro perfil ou entre novamente")
+    expect(page.get_by_label("Perfil do Chrome")).to_be_visible()
     screenshot(page, "localdeck-error.png")
+
+
+def unavailable_profiles():
+    raise ProfileDiscoveryError("private profile path")
+
+
+def test_profile_bootstrap_failure_preserves_prerequisite_status(
+    page, localdeck_server, fake_services
+):
+    fake_services.profiles = unavailable_profiles
+    page.goto(localdeck_server)
+    expect(page.locator("#system-state")).to_contain_text("Sistema pronto")
+    expect(page.get_by_role("button", name="Carregar minhas curtidas")).to_be_disabled()
 
 
 def test_destination_preview_derives_downloaded_badges(page, localdeck_server):

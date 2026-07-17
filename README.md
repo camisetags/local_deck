@@ -25,7 +25,7 @@ Você também pode dar dois cliques em `start.command` no Finder.
 ## Baixar músicas escolhidas
 
 1. Escolha a pasta que receberá os MP3s.
-2. Selecione o perfil do Chrome e use **Carregar minhas curtidas**.
+2. Confira o perfil recente selecionado, escolha outro se necessário e use **Carregar minhas curtidas**.
 3. Marque somente as músicas desejadas.
 4. Use **Baixar selecionadas** e acompanhe o andamento.
 

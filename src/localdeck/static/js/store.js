@@ -1,5 +1,5 @@
 const state = {
-  profile: null, destination: null, songs: [], selection: new Set(), downloaded: new Set(),
+  profiles: [], profile: null, destination: null, songs: [], selection: new Set(), downloaded: new Set(),
   preview: null, job: null, starting: false, notice: null, query: "", filter: "all",
   status: null, error: null,
 };

@@ -26,8 +26,19 @@ function profilesFrom(payload) {
 }
 
 async function bootstrap() {
-  const [status, profiles] = await Promise.all([api("/api/status"), api("/api/profiles")]);
-  set({status, profile: profilesFrom(profiles)[0] || null});
+  await Promise.all([bootstrapStatus(), bootstrapProfiles()]);
+}
+
+async function bootstrapStatus() {
+  try { set({status: await api("/api/status")});
+  } catch (error) { set({error: message(error)}); }
+}
+
+async function bootstrapProfiles() {
+  try {
+    const profiles = profilesFrom(await api("/api/profiles"));
+    set({profiles, profile: profiles[0] || null});
+  } catch (error) { set({profiles: [], profile: null, error: message(error)}); }
 }
 
 async function loadLibrary() {
@@ -35,6 +46,11 @@ async function loadLibrary() {
   const payload = await api("/api/library/load", post({profile_key}));
   set({songs: songsFrom(payload), selection: new Set()});
   if (getState().destination) await refreshPreview(await activeDestination());
+}
+
+function selectProfile(event) {
+  const profile = getState().profiles.find((item) => item.key === event.target.value) || null;
+  set({profile, songs: [], selection: new Set(), downloaded: new Set(), preview: null, error: null});
 }
 
 async function chooseDestination() {
@@ -202,6 +218,10 @@ function bindFilters() {
   byId("state-filter").addEventListener("change", (event) => set({filter: event.target.value}));
 }
 
+function bindProfile() {
+  byId("profile-select").addEventListener("change", selectProfile);
+}
+
 function bindSelection() {
   byId("songs").addEventListener("change", (event) => {
     if (event.target.matches("[data-song-id]")) toggleSong(event.target.dataset.songId, event.target.checked);
@@ -211,6 +231,7 @@ function bindSelection() {
 function bindControls() {
   bindJobButtons();
   bindFilters();
+  bindProfile();
   bindSelection();
 }
 

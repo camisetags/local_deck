@@ -3,8 +3,9 @@ import {getState} from "./store.js";
 const byId = (id) => document.getElementById(id);
 const ITEM_STATE = {queued: "Na fila", active: "Baixando", completed: "Concluída", skipped: "Ignorada", failed: "Falhou", canceled: "Cancelada"};
 const ERROR_COPY = {
-  session_expired: "Sua sessão expirou. Entre novamente no YouTube Music pelo Chrome.",
-  provider_auth_changed: "O acesso mudou. Atualize o LocalDeck e tente novamente.",
+  session_expired: "Sua sessão expirou. Escolha outro perfil ou entre novamente no YouTube Music pelo Chrome.",
+  provider_auth_changed: "O acesso mudou. Escolha outro perfil ou entre novamente no YouTube Music pelo Chrome.",
+  profile_state_unavailable: "Não foi possível ler os perfis. Abra o Chrome e tente novamente.",
   network_unavailable: "Sem conexão. Verifique sua rede e tente novamente.",
   disk_full: "A pasta escolhida está sem espaço. Libere espaço na pasta escolhida.",
   destination_not_authorized: "Escolha novamente a pasta de destino.",
@@ -89,10 +90,13 @@ function renderDeck(state) {
 }
 
 function renderStartActions(state, count) {
+  const ready = prerequisitesReady(state.status);
   const busy = jobBusy(state);
   byId("download-selected").textContent = downloadLabel(count);
-  byId("download-selected").disabled = busy || count === 0 || !prerequisitesReady(state.status);
-  byId("sync-new").disabled = busy || state.songs.length === 0 || !prerequisitesReady(state.status);
+  byId("load-library").disabled = busy || !ready || !state.profile;
+  byId("choose-destination").disabled = busy || !ready;
+  byId("download-selected").disabled = busy || count === 0 || !ready;
+  byId("sync-new").disabled = busy || state.songs.length === 0 || !ready;
 }
 
 function itemText(item) {
@@ -197,10 +201,22 @@ function statusCopy(status) {
 }
 
 function renderStatus(state) {
-  byId("profile-name").textContent = state.profile?.name || "Perfil do Chrome";
   byId("destination-name").textContent = state.destination?.name || "Nenhuma pasta";
   byId("source-status").textContent = state.songs.length ? "Catálogo pronto" : "Aguardando";
   renderSystem(state.status);
+}
+
+function profileOption(profile) {
+  const option = element("option", "", profile.name);
+  option.value = profile.key;
+  return option;
+}
+
+function renderProfiles(state) {
+  const select = byId("profile-select");
+  select.replaceChildren(...state.profiles.map(profileOption));
+  select.value = state.profile?.key || "";
+  select.disabled = state.profiles.length === 0 || jobBusy(state);
 }
 
 function renderSystem(status) {
@@ -223,5 +239,6 @@ export function render() {
 
 function renderPeripheral(state) {
   renderStatus(state);
+  renderProfiles(state);
   renderError(state);
 }

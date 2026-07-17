@@ -36,7 +36,11 @@ SONGS = [
 
 
 class FakeLibrary:
-    def fetch(self, _profile):
+    def __init__(self):
+        self.loaded_profiles = []
+
+    def fetch(self, profile):
+        self.loaded_profiles.append(profile.key)
         return SONGS
 
 
@@ -160,9 +164,18 @@ def write_history(root):
 @pytest.fixture
 def fake_services(tmp_path):
     write_history(tmp_path)
-    profile = ChromeProfile("Default", "Perfil principal", tmp_path / "Chrome")
+    return fake_service_set(tmp_path, e2e_profiles(tmp_path))
+
+
+def e2e_profiles(root):
+    recent = ChromeProfile("Default", "Perfil principal", root / "Chrome")
+    alternate = ChromeProfile("Profile 2", "Perfil alternativo", root / "Chrome 2")
+    return recent, alternate
+
+
+def fake_service_set(root, profiles):
     return Services(
-        lambda: (profile,), FakeLibrary(), FakeDestinations(tmp_path), FakeJobs(), ready_status
+        lambda: profiles, FakeLibrary(), FakeDestinations(root), FakeJobs(), ready_status
     )
 
 

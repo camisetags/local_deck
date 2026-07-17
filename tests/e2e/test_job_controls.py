@@ -7,8 +7,14 @@ from playwright.sync_api import expect
 ROOT = Path(__file__).parents[2]
 SCREENSHOTS = ROOT / "tests/e2e/screenshots"
 ERROR_COPY = [
-    ("session_expired", "Sua sessão expirou. Entre novamente no YouTube Music pelo Chrome."),
-    ("provider_auth_changed", "O acesso mudou. Atualize o LocalDeck e tente novamente."),
+    (
+        "session_expired",
+        "Sua sessão expirou. Escolha outro perfil ou entre novamente no YouTube Music pelo Chrome.",
+    ),
+    (
+        "provider_auth_changed",
+        "O acesso mudou. Escolha outro perfil ou entre novamente no YouTube Music pelo Chrome.",
+    ),
     ("network_unavailable", "Sem conexão. Verifique sua rede e tente novamente."),
     ("disk_full", "A pasta escolhida está sem espaço. Libere espaço na pasta escolhida."),
     ("destination_not_authorized", "Escolha novamente a pasta de destino."),
@@ -222,6 +228,8 @@ def test_error_codes_render_stable_actionable_copy(page, localdeck_server, code,
     page.route("**/api/library/load", error_route(code))
     load_library(page, localdeck_server)
     expect(page.get_by_role("alert")).to_have_text(expected)
+    if code in {"session_expired", "provider_auth_changed"}:
+        expect(page.get_by_label("Perfil do Chrome")).to_be_visible()
     assert "secret" not in page.get_by_role("alert").inner_text()
 
 

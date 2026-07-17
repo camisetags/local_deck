@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
+from localdeck.chrome import ProfileDiscoveryError
 from localdeck.destination import InvalidDestination, UnknownDestination
 from localdeck.history import History
 from localdeck.jobs import JOB_ERRORS
@@ -165,12 +166,21 @@ def job_events(job_id: str, services=Depends(get_services)):
 
 
 ERRORS = {
+    ProfileDiscoveryError: (
+        409,
+        "profile_state_unavailable",
+        "Não foi possível ler os perfis. Abra o Chrome e tente novamente.",
+    ),
     SessionExpired: (
         401,
         "session_expired",
-        "Sua sessão expirou. Entre novamente no YouTube Music.",
+        "Sua sessão expirou. Escolha outro perfil ou entre novamente no YouTube Music.",
     ),
-    ProviderAuthChanged: (502, "provider_auth_changed", "O acesso mudou. Atualize o LocalDeck."),
+    ProviderAuthChanged: (
+        502,
+        "provider_auth_changed",
+        "O acesso mudou. Escolha outro perfil ou entre novamente no YouTube Music.",
+    ),
     NetworkUnavailable: (503, "network_unavailable", "A rede está indisponível. Tente novamente."),
     LibraryUnavailable: (502, "library_unavailable", "Não foi possível carregar suas curtidas."),
     ProfileNotFound: (404, "profile_not_found", "Escolha um perfil do Chrome disponível."),

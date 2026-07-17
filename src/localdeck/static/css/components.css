@@ -27,6 +27,8 @@
 .deck-step { display: grid; grid-template-columns: 32px 1fr; gap: 0.75rem; align-items: center; padding: 1.5rem 0; }
 .deck-step h2 { margin: 0 0 0.35rem; font-size: 1rem; }
 .deck-step p { margin: 0; }
+.profile-control { display: grid; gap: 0.3rem; margin-top: 0.75rem; font: 0.66rem/1 var(--font-data); }
+.profile-control select { min-width: 0; min-height: 44px; border: 1px solid color-mix(in srgb, var(--deck-white) 50%, transparent); border-radius: 2px; padding: 0.55rem; background: var(--ink-navy); color: var(--deck-white); }
 .deck-step__number { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid color-mix(in srgb, var(--deck-white) 50%, transparent); border-radius: 50%; font: 0.7rem/1 var(--font-data); }
 .status-tag, .text-action { grid-column: 2; justify-self: start; color: var(--complete-mint); font: 0.66rem/1 var(--font-data); }
 .text-action { min-height: 28px; border: 0; padding: 0; background: transparent; text-decoration: underline; }
