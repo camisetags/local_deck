@@ -59,10 +59,14 @@ class ConcurrentLibrary:
         with self.lock:
             self.calls += 1
             call = self.calls
-        if call == 1:
-            self.started.set()
-            assert self.release.wait(1)
+        self._wait_first(call)
         return [SONGS[0] if profile.key == "Default" else SONGS[1]]
+
+    def _wait_first(self, call):
+        if call != 1:
+            return
+        self.started.set()
+        assert self.release.wait(1)
 
 
 class FakeDestinations:
@@ -253,6 +257,11 @@ def test_library_load_updates_state_after_success(client, auth_headers, services
     assert services.state.songs == SONGS
 
 
+def assert_latest_state(services, alternate):
+    assert services.state.profile is alternate
+    assert services.state.songs == [SONGS[1]]
+
+
 @pytest.mark.asyncio
 async def test_api_latest_profile_load_wins_out_of_order(client, auth_headers, services, tmp_path):
     alternate = add_alternate_profile(services, tmp_path)
@@ -260,8 +269,7 @@ async def test_api_latest_profile_load_wins_out_of_order(client, auth_headers, s
     stale, latest = await finish_api_out_of_order(client.app, auth_headers, services.library)
     assert (stale.status_code, latest.status_code) == (200, 200)
     assert (stale.json()["songs"][0]["id"], latest.json()["songs"][0]["id"]) == ("a", "b")
-    assert services.state.profile is alternate
-    assert services.state.songs == [SONGS[1]]
+    assert_latest_state(services, alternate)
 
 
 def test_empty_library_is_reported_as_loaded(client, auth_headers, services):

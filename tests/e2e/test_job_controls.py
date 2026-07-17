@@ -206,6 +206,11 @@ def assert_recovery_complete(page):
     expect(page.locator("tr[data-song-id='after-dark']")).to_contain_text("Baixada")
 
 
+def assert_recovery_state(page):
+    assert_start_actions_disabled(page)
+    assert_recovery_complete(page)
+
+
 def activate_download_twice(page, jobs):
     button = page.get_by_role("button", name="Baixar 1 selecionada")
     button.dispatch_event("click")
@@ -353,8 +358,7 @@ def test_transient_stream_failure_reconnects_until_terminal(page, localdeck_serv
     starts = watch_requests(page, "/api/jobs/manual")
     start_after_dark(page, localdeck_server)
     expect(page.locator("#stream-status")).to_be_visible()
-    assert_start_actions_disabled(page)
-    assert_recovery_complete(page)
+    assert_recovery_state(page)
     assert (flow.calls, preview.calls, len(starts)) == (2, 2, 1)
 
 

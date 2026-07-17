@@ -39,14 +39,18 @@ def service_set(library, profiles):
     return Services(lambda: profiles, library, object(), object(), ready)
 
 
+def finish_stale(library, stale):
+    library.release.set()
+    stale.result(timeout=1)
+
+
 def finish_out_of_order(services, library, first, second):
     with ThreadPoolExecutor(max_workers=2) as pool:
         stale = pool.submit(services.load, first)
         assert library.started.wait(1)
         latest = pool.submit(services.load, second)
         latest.result(timeout=1)
-        library.release.set()
-        stale.result(timeout=1)
+        finish_stale(library, stale)
 
 
 def test_latest_profile_request_wins_when_old_fetch_finishes_last():
