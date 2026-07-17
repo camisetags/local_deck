@@ -36,12 +36,15 @@ def test_narrow_deck_uses_horizontal_transfer_ruler(page, localdeck_server):
     assert ruler and ruler["width"] > ruler["height"]
 
 
-def test_mobile_deck_is_sticky_and_proportional(page, localdeck_server):
-    page.set_viewport_size({"width": 390, "height": 844})
+@pytest.mark.parametrize(
+    "width,height,ratio", [(390, 844, 0.55), (768, 900, 0.55), (1440, 900, 0.9)]
+)
+def test_deck_is_proportional(page, localdeck_server, width, height, ratio):
+    page.set_viewport_size({"width": width, "height": height})
     load_library(page, localdeck_server)
     deck = page.locator(".transfer-deck")
     assert deck.evaluate("e => getComputedStyle(e).position") == "sticky"
-    assert deck.bounding_box()["height"] < 844 * 0.55
+    assert deck.bounding_box()["height"] < height * ratio
 
 
 def test_mobile_primary_action_keeps_comfortable_target(page, localdeck_server):

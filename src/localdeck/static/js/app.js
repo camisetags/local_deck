@@ -58,9 +58,14 @@ function streamFailure(stream) {
   stream.close();
 }
 
+function receiveJob(job) {
+  const requested = getState().job?.cancelRequested && !job.terminal;
+  set({job: requested ? {...job, cancelRequested: true} : job});
+}
+
 function watchJob(jobId, items) {
   set({job: queued(jobId, items), notice: null});
-  return jobEvents(jobId, (job) => set({job}), streamFailure);
+  return jobEvents(jobId, receiveJob, streamFailure);
 }
 
 async function startManual() {
@@ -116,7 +121,7 @@ async function confirmIncremental(event) {
 
 async function cancelJob() {
   const job = getState().job;
-  if (!job) return;
+  if (!job || job.cancelRequested) return;
   await api(`/api/jobs/${job.id}/cancel`, post());
   set({job: {...job, cancelRequested: true}});
 }

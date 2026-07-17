@@ -16,8 +16,11 @@ def tab_to(page, element_id, limit=20):
     raise AssertionError(f"#{element_id} não foi alcançado por Tab")
 
 
-def rgb(value):
-    return tuple(float(channel) for channel in re.findall(r"[\d.]+", value)[:3])
+def rgba(value):
+    channels = [float(channel) for channel in re.findall(r"[\d.]+", value)]
+    scale = 255 if value.startswith("color(srgb") else 1
+    alpha = channels[3] if len(channels) > 3 else 1
+    return tuple(channel * scale for channel in channels[:3]) + (alpha,)
 
 
 def linear(channel):
@@ -30,16 +33,25 @@ def luminance(color):
     return 0.2126 * red + 0.7152 * green + 0.0722 * blue
 
 
+def composite(foreground, background):
+    front, back = rgba(foreground), rgba(background)
+    return tuple(front[index] * front[3] + back[index] * (1 - front[3]) for index in range(3))
+
+
 def contrast(foreground, background):
-    low, high = sorted((luminance(rgb(foreground)), luminance(rgb(background))))
+    low, high = sorted(
+        (luminance(composite(foreground, background)), luminance(rgba(background)[:3]))
+    )
     return (high + 0.05) / (low + 0.05)
 
 
 def test_reduced_motion_disables_playhead_transition(page, localdeck_server):
     page.emulate_media(reduced_motion="reduce")
     page.goto(localdeck_server)
-    value = page.locator(".playhead").evaluate("e => getComputedStyle(e).transitionDuration")
-    assert value == "0s"
+    values = page.locator(".playhead").evaluate(
+        "e => [getComputedStyle(e).transitionDuration, getComputedStyle(e).animationDuration]"
+    )
+    assert values == ["0s", "0s"]
 
 
 def test_download_action_has_visible_keyboard_focus(page, localdeck_server):
@@ -72,6 +84,14 @@ def test_primary_action_text_meets_wcag_aa(page, localdeck_server):
     page.goto(localdeck_server)
     colors = page.locator("#load-library").evaluate(
         "e => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]"
+    )
+    assert contrast(*colors) >= 4.5
+
+
+def test_table_header_text_meets_wcag_aa(page, localdeck_server):
+    load_library(page, localdeck_server)
+    colors = page.locator(".track-table th").first.evaluate(
+        "e => [getComputedStyle(e).color, getComputedStyle(e.closest('.catalog')).backgroundColor]"
     )
     assert contrast(*colors) >= 4.5
 

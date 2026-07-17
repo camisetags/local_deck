@@ -1,3 +1,4 @@
+import asyncio
 import json
 import socket
 import threading
@@ -53,11 +54,14 @@ class FakeDestinations:
 
 
 class FakeJobs:
+    def __init__(self):
+        self.canceled = threading.Event()
+
     async def start(self, _songs, _context):
         return "job-1"
 
     def cancel(self, _job_id):
-        return None
+        self.canceled.set()
 
     async def retry_failed(self, _job_id):
         return "job-1"
@@ -69,6 +73,11 @@ class FakeJobs:
 
     async def events(self, job_id):
         yield event_payload(job_id)
+        for _ in range(100):
+            if self.canceled.is_set():
+                yield event_payload(job_id)
+                return
+            await asyncio.sleep(0.01)
 
 
 def event_payload(job_id):

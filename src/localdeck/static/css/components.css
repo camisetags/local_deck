@@ -16,7 +16,7 @@
 
 .track-table { overflow: clip; border-top: 2px solid var(--ink-navy); }
 .track-table table { width: 100%; border-collapse: collapse; }
-.track-table th { padding: 0.75rem; color: color-mix(in srgb, var(--ink-navy) 56%, transparent); font: 0.66rem/1 var(--font-data); text-align: left; text-transform: uppercase; }
+.track-table th { padding: 0.75rem; color: color-mix(in srgb, var(--ink-navy) 60%, transparent); font: 0.66rem/1 var(--font-data); text-align: left; text-transform: uppercase; }
 .track-table td { border-top: 1px solid var(--line); padding: 0.85rem 0.75rem; }
 .track-table td:nth-child(2) { font-weight: 700; }
 .track-table td:nth-child(4), .track-table td:nth-child(5) { font: 0.72rem/1 var(--font-data); }

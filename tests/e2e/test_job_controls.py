@@ -61,6 +61,29 @@ class FailedThenEmpty:
         route.fulfill(body=body, content_type="text/event-stream")
 
 
+def watch_cancels(page):
+    requests = []
+    page.on(
+        "request",
+        lambda request: requests.append(request.url) if "/cancel" in request.url else None,
+    )
+    return requests
+
+
+def request_cancel(page):
+    page.get_by_role("button", name="Cancelar").click()
+    page.wait_for_timeout(100)
+
+
+def assert_cancel_state(page, requests):
+    expect(page.get_by_role("heading", name="Cancelamento solicitado")).to_be_visible()
+    button = page.get_by_role("button", name="Cancelar")
+    expect(button).to_be_disabled()
+    button.dispatch_event("click")
+    page.wait_for_timeout(50)
+    assert len(requests) == 1
+
+
 @pytest.mark.parametrize("code,expected", ERROR_COPY)
 def test_error_codes_render_stable_actionable_copy(page, localdeck_server, code, expected):
     page.route("**/api/library/load", error_route(code))
@@ -92,9 +115,16 @@ def test_failed_track_can_be_retried(page, localdeck_server):
     expect(page.get_by_text("1 música na fila")).to_be_visible()
 
 
-def test_active_job_can_be_canceled_by_keyboard(page, localdeck_server):
+def test_cancel_request_survives_nonterminal_snapshot(page, localdeck_server):
+    requests = watch_cancels(page)
     start_after_dark(page, localdeck_server)
     screenshot(page, "task9-active-queue.png")
+    request_cancel(page)
+    assert_cancel_state(page, requests)
+
+
+def test_cancel_remains_keyboard_operable(page, localdeck_server):
+    start_after_dark(page, localdeck_server)
     page.get_by_role("button", name="Cancelar").focus()
     page.keyboard.press("Enter")
     expect(page.get_by_role("heading", name="Cancelamento solicitado")).to_be_visible()
