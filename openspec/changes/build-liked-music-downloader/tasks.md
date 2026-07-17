@@ -390,7 +390,7 @@ git commit -m "feat: load liked music through Chrome session"
 - Produces: `manual_candidates(ids: set[str], songs: list[Song], completed: set[str]) -> list[Song]`.
 - Produces: `incremental_candidates(songs: list[Song], completed: set[str]) -> list[Song]`.
 
-- [ ] 4.1 Escrever cenários que fixam a semântica dos dois modos
+- [x] 4.1 Escrever cenários que fixam a semântica dos dois modos
 
 ```python
 def test_manual_uses_only_selected_new_songs(songs):
@@ -406,7 +406,7 @@ Run: `.venv/bin/python -m pytest tests/unit/test_selection.py -v`
 
 Expected: FAIL porque as funções ainda não existem.
 
-- [ ] 4.2 Implementar funções puras preservando a ordem da biblioteca
+- [x] 4.2 Implementar funções puras preservando a ordem da biblioteca
 
 ```python
 def manual_candidates(ids, songs, completed):
@@ -417,7 +417,7 @@ def incremental_candidates(songs, completed):
     return [song for song in songs if song.id not in completed]
 ```
 
-- [ ] 4.3 Verificar casos vazios e commitar
+- [x] 4.3 Verificar casos vazios e commitar
 
 Run: `.venv/bin/python -m pytest tests/unit/test_selection.py -v`
 
