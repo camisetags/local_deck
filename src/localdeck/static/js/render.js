@@ -2,6 +2,14 @@ import {getState} from "./store.js";
 
 const byId = (id) => document.getElementById(id);
 const ITEM_STATE = {queued: "Na fila", active: "Baixando", completed: "Concluída", skipped: "Ignorada", failed: "Falhou", canceled: "Cancelada"};
+const ERROR_COPY = {
+  session_expired: "Sua sessão expirou. Entre novamente no YouTube Music pelo Chrome.",
+  provider_auth_changed: "O acesso mudou. Atualize o LocalDeck e tente novamente.",
+  network_unavailable: "Sem conexão. Verifique sua rede e tente novamente.",
+  disk_full: "A pasta escolhida está sem espaço. Libere espaço na pasta escolhida.",
+  destination_not_authorized: "Escolha novamente a pasta de destino.",
+  track_unavailable: "Esta faixa não está disponível para download.",
+};
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -89,10 +97,21 @@ function itemState(item) {
   return ITEM_STATE[item.state] || "Na fila";
 }
 
+function errorCopy(error) {
+  return ERROR_COPY[error?.code] || "Não foi possível concluir a ação. Tente novamente.";
+}
+
+function queueMeta(item) {
+  const meta = element("div", "queue__meta");
+  meta.append(element("span", "", itemState(item)));
+  if (item.state === "failed") meta.append(element("small", "", errorCopy(item.error)));
+  return meta;
+}
+
 function queueItem(item) {
   const row = element("li");
   row.append(element("strong", "", itemText(item)));
-  row.append(element("span", "", itemState(item)));
+  row.append(queueMeta(item));
   return row;
 }
 
@@ -121,7 +140,8 @@ function summaryTitle(notice, items) {
 function summaryState(state) {
   const notice = state.notice;
   const items = jobItems(state.job);
-  return {visible: Boolean(notice || state.job?.terminal), title: summaryTitle(notice, items), copy: notice ? "Nenhuma faixa nova para baixar." : totals(items), failures: items.some((item) => item.state === "failed")};
+  const failures = items.filter((item) => item.state === "failed").length;
+  return {visible: Boolean(notice || state.job?.terminal), title: summaryTitle(notice, items), copy: notice ? "Nenhuma faixa nova para baixar." : totals(items), failures};
 }
 
 function renderSummary(state) {
@@ -129,13 +149,30 @@ function renderSummary(state) {
   byId("summary").hidden = !summary.visible;
   byId("summary-title").textContent = summary.title;
   byId("summary-copy").textContent = summary.copy;
-  byId("retry-failures").hidden = !summary.failures;
+  renderRetry(summary.failures);
+}
+
+function renderRetry(count) {
+  byId("retry-failures").hidden = count === 0;
+  byId("retry-failures").textContent = `Repetir ${count} ${count === 1 ? "falha" : "falhas"}`;
+}
+
+function queueTitle(job) {
+  if (job?.cancelRequested) return "Cancelamento solicitado";
+  if (job?.terminal) return "Transferência encerrada";
+  const queued = jobItems(job).filter((item) => item.state === "queued").length;
+  return queued ? `${queued} ${queued === 1 ? "música" : "músicas"} na fila` : "Transferência em andamento";
+}
+
+function renderQueueFrame(job) {
+  byId("queue").hidden = !job;
+  byId("queue").classList.toggle("is-terminal", Boolean(job?.terminal));
+  byId("queue-title").textContent = queueTitle(job);
+  byId("cancel-job").disabled = Boolean(job?.cancelRequested);
 }
 
 function renderJob(state) {
-  byId("queue").hidden = !state.job;
-  byId("queue").classList.toggle("is-terminal", Boolean(state.job?.terminal));
-  byId("queue-title").textContent = state.job?.terminal ? "Transferência encerrada" : "Transferência em andamento";
+  renderQueueFrame(state.job);
   byId("queue-items").replaceChildren(...jobItems(state.job).map(queueItem));
   renderSummary(state);
 }
@@ -162,7 +199,7 @@ function renderSystem(status) {
 
 function renderError(state) {
   byId("error-message").hidden = !state.error;
-  byId("error-message").textContent = state.error || "";
+  byId("error-message").textContent = state.error ? errorCopy(state.error) : "";
 }
 
 export function render() {

@@ -123,7 +123,7 @@ def test_error_envelope_preserves_actionable_message(page, localdeck_server):
     page.route("**/api/library/load", library_error)
     page.goto(localdeck_server)
     page.get_by_role("button", name="Carregar minhas curtidas").click()
-    expect(page.get_by_role("alert")).to_have_text("Atualize o LocalDeck.")
+    expect(page.get_by_role("alert")).to_contain_text("Atualize o LocalDeck e tente novamente.")
     screenshot(page, "localdeck-error.png")
 
 
@@ -157,7 +157,7 @@ def completed_events(route):
 def test_failure_shows_retry_and_summary(page, localdeck_server):
     page.route("**/api/jobs/*/events", failed_events)
     start_after_dark(page, localdeck_server)
-    expect(page.get_by_role("button", name="Repetir falhas")).to_be_visible()
+    expect(page.get_by_role("button", name="Repetir 1 falha")).to_be_visible()
     expect(page.locator("#summary-copy")).to_have_text("0 concluídas · 1 falha · 0 canceladas")
     expect(page.get_by_text("Falhou", exact=True)).to_be_visible()
     screenshot(page, "localdeck-retry-summary.png")

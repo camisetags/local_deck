@@ -46,14 +46,19 @@
 .playhead { position: absolute; inset-block: -5px; left: 0; width: 7px; background: var(--signal-orange); animation: transfer 2.4s ease-in-out infinite alternate; }
 .queue__items { list-style: none; margin: 0; padding: 0; }
 .queue__items li { display: flex; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--line); padding: 0.8rem 0; }
-.queue__items span { font: 0.7rem/1 var(--font-data); text-transform: uppercase; }
+.queue__meta { display: grid; justify-items: end; gap: 0.25rem; max-width: 26rem; text-align: right; }
+.queue__items span { font: 0.7rem/1.4 var(--font-data); text-transform: uppercase; }
+.queue__items small { font: 0.78rem/1.4 var(--font-body); }
 .summary { background: var(--complete-mint); }
 .sync-dialog { width: min(92vw, 480px); border: 1px solid var(--ink-navy); border-radius: 2px; padding: 2rem; box-shadow: var(--shadow); }
 .sync-dialog::backdrop { background: color-mix(in srgb, var(--ink-navy) 68%, transparent); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 2rem; }
-.toast { position: fixed; right: 1rem; bottom: 1rem; z-index: 30; max-width: 32rem; margin: 0; padding: 1rem; background: var(--ink-navy); color: var(--deck-white); }
+.toast { position: fixed; right: 1rem; bottom: 1rem; z-index: 30; max-width: min(32rem, calc(100vw - 2rem)); margin: 0; padding: 1rem; background: var(--ink-navy); color: var(--deck-white); }
+
+body :focus-visible { outline-color: var(--ink-navy); }
+.skip-link:focus-visible, .transfer-deck :focus-visible { outline-color: var(--complete-mint); }
 
 @keyframes transfer { to { left: calc(100% - 7px); } }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
 }

@@ -5,7 +5,8 @@ import {render} from "./render.js";
 const byId = (id) => document.getElementById(id);
 
 function message(error) {
-  return error?.error?.message || error?.message || error?.detail || "A ação não foi concluída. Tente novamente.";
+  if (error?.error?.code) return error.error;
+  return {code: "unknown", message: "A ação não foi concluída."};
 }
 
 async function run(action) {
@@ -114,8 +115,10 @@ async function confirmIncremental(event) {
 }
 
 async function cancelJob() {
-  const id = getState().job?.id;
-  if (id) await api(`/api/jobs/${id}/cancel`, post());
+  const job = getState().job;
+  if (!job) return;
+  await api(`/api/jobs/${job.id}/cancel`, post());
+  set({job: {...job, cancelRequested: true}});
 }
 
 async function retryFailures() {

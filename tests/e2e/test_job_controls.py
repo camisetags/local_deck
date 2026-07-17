@@ -1,0 +1,100 @@
+import json
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import expect
+
+ROOT = Path(__file__).parents[2]
+SCREENSHOTS = ROOT / "tests/e2e/screenshots"
+ERROR_COPY = [
+    ("session_expired", "Sua sessão expirou. Entre novamente no YouTube Music pelo Chrome."),
+    ("provider_auth_changed", "O acesso mudou. Atualize o LocalDeck e tente novamente."),
+    ("network_unavailable", "Sem conexão. Verifique sua rede e tente novamente."),
+    ("disk_full", "A pasta escolhida está sem espaço. Libere espaço na pasta escolhida."),
+    ("destination_not_authorized", "Escolha novamente a pasta de destino."),
+    ("track_unavailable", "Esta faixa não está disponível para download."),
+]
+
+
+def screenshot(page, name):
+    SCREENSHOTS.mkdir(exist_ok=True)
+    page.screenshot(path=SCREENSHOTS / name, full_page=True)
+
+
+def load_library(page, url):
+    page.goto(url)
+    page.get_by_role("button", name="Carregar minhas curtidas").click()
+
+
+def start_after_dark(page, url):
+    load_library(page, url)
+    page.get_by_role("checkbox", name="Selecionar After Dark").check()
+    page.get_by_role("button", name="Baixar 1 selecionada").click()
+
+
+def error_route(code):
+    def handler(route):
+        payload = {"error": {"code": code, "message": "/Users/private/token=secret"}}
+        route.fulfill(status=503, json=payload)
+
+    return handler
+
+
+def failed_payload(code="track_unavailable"):
+    song = {"id": "after-dark", "title": "After Dark", "artist": "Mr.Kitty"}
+    item = {"song": song, "state": "failed", "error": {"code": code, "message": "secret"}}
+    return {"id": "job-1", "items": [item], "terminal": True}
+
+
+def failed_event(route):
+    body = f"data: {json.dumps(failed_payload())}\n\n"
+    route.fulfill(body=body, content_type="text/event-stream")
+
+
+class FailedThenEmpty:
+    def __init__(self):
+        self.calls = 0
+
+    def __call__(self, route):
+        self.calls += 1
+        body = f"data: {json.dumps(failed_payload())}\n\n" if self.calls == 1 else ""
+        route.fulfill(body=body, content_type="text/event-stream")
+
+
+@pytest.mark.parametrize("code,expected", ERROR_COPY)
+def test_error_codes_render_stable_actionable_copy(page, localdeck_server, code, expected):
+    page.route("**/api/library/load", error_route(code))
+    load_library(page, localdeck_server)
+    expect(page.get_by_role("alert")).to_have_text(expected)
+    assert "secret" not in page.get_by_role("alert").inner_text()
+
+
+def test_error_state_has_visual_evidence(page, localdeck_server):
+    page.route("**/api/library/load", error_route("track_unavailable"))
+    load_library(page, localdeck_server)
+    screenshot(page, "task9-error.png")
+    expect(page.get_by_role("alert")).to_contain_text("não está disponível")
+
+
+def test_failed_track_explains_unavailability_without_leak(page, localdeck_server):
+    page.route("**/api/jobs/*/events", failed_event)
+    start_after_dark(page, localdeck_server)
+    expect(page.get_by_text("Esta faixa não está disponível para download.")).to_be_visible()
+    assert "secret" not in page.locator("#queue").inner_text()
+
+
+def test_failed_track_can_be_retried(page, localdeck_server):
+    page.route("**/api/jobs/*/events", FailedThenEmpty())
+    start_after_dark(page, localdeck_server)
+    expect(page.get_by_role("button", name="Repetir 1 falha")).to_be_visible()
+    screenshot(page, "task9-summary.png")
+    page.get_by_role("button", name="Repetir 1 falha").click()
+    expect(page.get_by_text("1 música na fila")).to_be_visible()
+
+
+def test_active_job_can_be_canceled_by_keyboard(page, localdeck_server):
+    start_after_dark(page, localdeck_server)
+    screenshot(page, "task9-active-queue.png")
+    page.get_by_role("button", name="Cancelar").focus()
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("heading", name="Cancelamento solicitado")).to_be_visible()
