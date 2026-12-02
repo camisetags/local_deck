@@ -5,3 +5,15 @@
 __pycache__/
 .pytest_cache/
 .ruff_cache/
+
+# Configurações locais de editores e assistentes
+/.claude/
+/.codex/
+/.cursor/
+/.vscode/
+.DS_Store
+
+# Biblioteca e configuração pessoal
+*.mp3
+.localdeck/
+.env
